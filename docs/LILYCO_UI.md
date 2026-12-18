@@ -131,6 +131,14 @@ zerostack --lilyco-ui --lilyco-ui-host 0.0.0.0 --lilyco-ui-token "$(openssl rand
 API Key 永远不会以明文返回；前端只拿到 `key_set` 与 `key_masked`（前 4 位 + `****`）。
 引导状态保存在 `<data_dir>/lilyco-ui-state.json`（如 `~/.local/share/zerostack/lilyco-ui-state.json`）。
 
+## Android / Termux
+
+- **可直接使用** `aarch64-unknown-linux-musl` 静态包（无动态库依赖）；`aarch64-unknown-linux-gnu` 依赖 glibc，在 Android 上无法运行。
+- 推荐安装：`cargo binstall lzerostack --target aarch64-unknown-linux-musl`（Termux 的 rust host 是 `aarch64-linux-android`，需显式指定 target），或从 Release 下载 `lzerostack-aarch64-unknown-linux-musl.tar.gz`。
+- **CA 证书**：Android/Termux 下 `rustls-platform-verifier` 读不到系统 CA，程序启动时会自动探测 Termux 的 `ca-certificates` 包（`$PREFIX/etc/tls/cert.pem` 或 `/data/data/com.termux/files/usr/etc/tls/cert.pem`）并作为信任根；如已显式设置 `SSL_CERT_FILE` 则沿用用户配置。需确保 Termux 中已安装 `pkg install ca-certificates`。
+- 从源码编译：Termux 需 `pkg install rust clang cmake make`（`aws-lc-sys` / `ring` 含 C 构建步骤）。
+- 已验证：`--version`、`--print-config`、`--lilyco-ui`、一次性 `-p` 对话（含流式）与 HTTPS 请求在 Android 16 / arm64 Termux 环境均正常。
+
 ## 开发
 
 ```bash
