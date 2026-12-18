@@ -17,6 +17,23 @@ Lilyco 框架为 zerostack fork 提供的 **Web 配置与引导前端**。
 | 设置 | `provider`、`model`、`max_tokens`、`temperature`、`context_window`、`default_prompt`、`default_permission_mode` |
 | 引导文档 | 四步配置说明、环境变量、安全说明、重新运行引导 |
 
+## 安装
+
+包名 `lzerostack`（crates.io / cargo-binstall），安装后的 CLI 命令仍为 `zerostack`：
+
+```bash
+# 预编译二进制（推荐）
+cargo binstall lzerostack
+
+# 从 crates.io 源码编译
+cargo install lzerostack --locked
+
+# 从 fork 仓库直接安装
+cargo install --git https://github.com/Lyco-team/zerostack --bin zerostack --locked
+```
+
+`cargo binstall lzerostack` 会从 GitHub Release `v<version>` 下载 `lzerostack-<target>.tar.gz`（含 `.sha256` 校验）并解压出 `zerostack` 二进制。需要启用了 `lilyco-ui` 的完整特性构建，release 资产均由 `--all-features` 编译。
+
 ## 启动
 
 ```bash

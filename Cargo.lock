@@ -4526,6 +4526,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzerostack"
+version = "1.8.7"
+dependencies = [
+ "agent-client-protocol",
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "blocking",
+ "chrono",
+ "clap",
+ "compact_str 0.10.0",
+ "crossterm",
+ "dirs 7.0.0",
+ "futures",
+ "http",
+ "ignore",
+ "include_dir",
+ "lopdf",
+ "lsp-types",
+ "mimalloc",
+ "pulldown-cmark",
+ "regex",
+ "reqwest 0.13.5",
+ "rig",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.11.3",
+ "shell-words",
+ "smallvec",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-width",
+ "uuid",
+]
+
+[[package]]
 name = "macro_rules_attribute"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8440,47 +8481,6 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
-
-[[package]]
-name = "zerostack"
-version = "1.8.7"
-dependencies = [
- "agent-client-protocol",
- "anyhow",
- "axum",
- "base64 0.23.1",
- "blocking",
- "chrono",
- "clap",
- "compact_str 0.10.0",
- "crossterm",
- "dirs 7.0.0",
- "futures",
- "http",
- "ignore",
- "include_dir",
- "lopdf",
- "lsp-types",
- "mimalloc",
- "pulldown-cmark",
- "regex",
- "reqwest 0.13.5",
- "rig",
- "rmcp",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.3",
- "shell-words",
- "smallvec",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
- "unicode-width",
- "uuid",
-]
 
 [[package]]
 name = "zerotrie"

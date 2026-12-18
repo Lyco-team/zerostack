@@ -1,5 +1,5 @@
 [package]
-name = "zerostack"
+name = "lzerostack"
 version = "1.8.7"
 edition = "2024"
 authors = ["Giuseppe Della Vedova", "LYCO Team (lilyco fork)"]
@@ -9,6 +9,18 @@ homepage = "https://github.com/Lyco-team/zerostack"
 repository = "https://github.com/Lyco-team/zerostack"
 readme = "README.md"
 keywords = ["ai", "cli", "dev"]
+
+# Keep the CLI binary named `zerostack` so existing scripts and docs keep working;
+# the crates.io package is `lzerostack` (the Lilyco fork) to avoid clashing with upstream.
+[[bin]]
+name = "zerostack"
+path = "src/main.rs"
+
+# cargo-binstall: pick the prebuilt tarball from the fork's GitHub release
+# (tag `v{version}`, e.g. v1.8.7). Asset: lzerostack-<target>.tar.gz -> binary `zerostack`.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.tar.gz"
+pkg-fmt = "tgz"
 
 [features]
 default = ['git-worktree', 'mcp', 'subagents', 'archmd', 'status-signals', 'logging']
