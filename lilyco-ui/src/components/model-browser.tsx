@@ -106,7 +106,7 @@ export function ModelBrowser({
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>获取模型列表失败</AlertTitle>
-          <AlertDescription className="break-words">{error}</AlertDescription>
+          <AlertDescription className="break-all">{error}</AlertDescription>
         </Alert>
       )}
 
