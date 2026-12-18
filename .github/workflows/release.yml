@@ -177,6 +177,9 @@ jobs:
   checksums:
     name: SHA256SUMS
     needs: [build, build-static]
+    # Still publish checksums for the archives that were built when e.g. a
+    # macOS runner never gets allocated and its job is cancelled.
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
       - name: Generate and upload SHA256SUMS
