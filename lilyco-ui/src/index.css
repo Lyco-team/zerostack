@@ -86,3 +86,28 @@
     }
   }
 }
+
+
+/* Visible focus ring for every interactive element (WCAG 2.4.7). */
+@layer base {
+  :where(a, button, [role="button"], input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Reduced motion: stop animation/transition but keep state text visible
+   (loading buttons keep their text labels + aria-busy, per lilyco UI rules). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .lyco-moon {
+    display: none;
+  }
+}

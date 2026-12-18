@@ -37,6 +37,23 @@ zerostack --lilyco-ui --lilyco-ui-host 0.0.0.0 --lilyco-ui-token "$(openssl rand
 
 监听回环地址时，服务会校验 `Host` 头（仅允许 `localhost` / `127.0.0.1` / `::1`）以防御 DNS 重绑定。
 
+## 国际化（i18n）与无障碍（a11y）
+
+### i18n
+- 简体中文 / English 双语，首次按 `?lang=` → `localStorage` → `navigator.language` 顺序检测，默认中文
+- 顶栏/侧栏地球按钮即时切换并在 `<html lang>` 上同步，选择持久化到 `lilyco-ui-locale`
+- 也可用 URL 强制语言：`?lang=en` / `?lang=zh`（不影响已保存偏好以外的状态）
+- 文案表位于 `lilyco-ui/src/lib/i18n.tsx`，中英 key 集合必须一一对应（可用 `t()` key 扫描脚本校验）
+
+### 无障碍
+- 跳转链接（Skip to main content，聚焦时显示）、`header` / `nav[aria-label]` / `main#main-content` 语义地标
+- 切换页面时焦点移到 `main` 并用 `aria-live="polite"` 播报当前页面；`aria-current="page"` 标记当前导航项
+- 所有按钮有可读名称（`aria-label` 或文本），图标 `aria-hidden`；表单控件均有 `label[for]` 或 `aria-label`
+- 加载/保存/获取模型状态使用 `role="status"` + `aria-live`，按钮带 `aria-busy`；错误用 `role="alert"`
+- 全局 `:focus-visible` 2px 焦点环；`prefers-reduced-motion: reduce` 下停用动画/过渡并隐藏装饰性月光图层，状态文字保留
+- 移动端：底部 TabBar、`≥44px` 触控热区、`≥16px` 输入字号、`env(safe-area-inset-bottom)`
+- 真实浏览器验收：320 / 390 / 768 / 1440 零横向溢出；无未命名按钮、无未关联标签的输入控件
+
 ## 后端 API
 
 | 方法 | 路径 | 说明 |

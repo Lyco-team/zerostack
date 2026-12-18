@@ -3,6 +3,7 @@ import { Loader2, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ConfigView } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -43,6 +44,7 @@ function fromConfig(c: ConfigView): FormState {
 }
 
 export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
+  const { t } = useI18n();
   const [form, setForm] = useState<FormState>(() => fromConfig(config));
   const [saving, setSaving] = useState(false);
 
@@ -62,17 +64,17 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
       if (form.model.trim()) upd.model = form.model.trim();
       if (form.max_tokens.trim()) {
         const v = Number(form.max_tokens);
-        if (!Number.isFinite(v) || v <= 0) throw new Error("max_tokens 必须是正整数");
+        if (!Number.isFinite(v) || v <= 0) throw new Error(t("sv.errMaxTokens"));
         upd.max_tokens = Math.floor(v);
       }
       if (form.temperature.trim()) {
         const v = Number(form.temperature);
-        if (!Number.isFinite(v) || v < 0 || v > 2) throw new Error("temperature 必须在 0 到 2 之间");
+        if (!Number.isFinite(v) || v < 0 || v > 2) throw new Error(t("sv.errTemperature"));
         upd.temperature = v;
       }
       if (form.context_window.trim()) {
         const v = Number(form.context_window);
-        if (!Number.isFinite(v) || v <= 0) throw new Error("context_window 必须是正整数");
+        if (!Number.isFinite(v) || v <= 0) throw new Error(t("sv.errContextWindow"));
         upd.context_window = Math.floor(v);
       }
       if (form.default_prompt.trim()) upd.default_prompt = form.default_prompt.trim();
@@ -80,9 +82,9 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
         upd.default_permission_mode = form.default_permission_mode.trim();
       const cfg = await api.updateConfig(upd);
       onConfigChange(cfg);
-      toast.success("设置已保存");
+      toast.success(t("sv.toast.saved"));
     } catch (e) {
-      toast.error("保存失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("sv.toast.saveFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
@@ -91,23 +93,21 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="text-xl font-semibold">基础设置</h2>
-        <p className="text-sm text-muted-foreground">
-          对应 config.toml 的通用配置项。留空的可选项不会写入配置文件。
-        </p>
+        <h2 className="text-xl font-semibold">{t("sv.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("sv.subtitle")}</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>模型与生成参数</CardTitle>
-          <CardDescription>当前默认供应商、模型、上下文窗口与采样参数。</CardDescription>
+          <CardTitle>{t("sv.modelCardTitle")}</CardTitle>
+          <CardDescription>{t("sv.modelCardDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label>默认供应商</Label>
+            <Label htmlFor="st-provider">{t("sv.provider")}</Label>
             <Select value={form.provider} onValueChange={(v) => set("provider", v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="选择供应商" />
+              <SelectTrigger id="st-provider" className="w-full">
+                <SelectValue placeholder={t("sv.providerPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 {config.providers.map((p) => (
@@ -119,17 +119,17 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="st-model">默认模型</Label>
+            <Label htmlFor="st-model">{t("sv.model")}</Label>
             <Input
               id="st-model"
               className="font-mono"
               value={form.model}
               onChange={(e) => set("model", e.target.value)}
-              placeholder="例如 deepseek-v4.1-flash"
+              placeholder={t("sv.modelPlaceholder")}
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="st-max">max_tokens</Label>
+            <Label htmlFor="st-max">{t("sv.maxTokens")}</Label>
             <Input
               id="st-max"
               type="number"
@@ -140,7 +140,7 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="st-temp">temperature（0 – 2）</Label>
+            <Label htmlFor="st-temp">{t("sv.temp")}</Label>
             <Input
               id="st-temp"
               type="number"
@@ -149,18 +149,18 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
               max={2}
               value={form.temperature}
               onChange={(e) => set("temperature", e.target.value)}
-              placeholder="留空使用供应商默认"
+              placeholder={t("sv.tempPlaceholder")}
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="st-ctx">context_window（tokens）</Label>
+            <Label htmlFor="st-ctx">{t("sv.ctx")}</Label>
             <Input
               id="st-ctx"
               type="number"
               min={1}
               value={form.context_window}
               onChange={(e) => set("context_window", e.target.value)}
-              placeholder="留空自动探测 / 使用目录默认值"
+              placeholder={t("sv.ctxPlaceholder")}
             />
           </div>
         </CardContent>
@@ -168,12 +168,12 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>提示词与权限</CardTitle>
-          <CardDescription>默认系统提示词模式与启动时的权限策略。</CardDescription>
+          <CardTitle>{t("sv.promptCardTitle")}</CardTitle>
+          <CardDescription>{t("sv.promptCardDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label htmlFor="st-prompt">default_prompt</Label>
+            <Label htmlFor="st-prompt">{t("sv.defaultPrompt")}</Label>
             <Input
               id="st-prompt"
               className="font-mono"
@@ -183,12 +183,12 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
             />
           </div>
           <div className="grid gap-1.5">
-            <Label>default_permission_mode</Label>
+            <Label htmlFor="st-perm">{t("sv.permMode")}</Label>
             <Select
               value={form.default_permission_mode}
               onValueChange={(v) => set("default_permission_mode", v)}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="st-perm" className="w-full">
                 <SelectValue placeholder="standard" />
               </SelectTrigger>
               <SelectContent>
@@ -204,8 +204,9 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
       </Card>
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void save()} disabled={saving} className="min-h-11">
-          {saving ? <Loader2 className="animate-spin" /> : <Save />} 保存设置
+        <Button onClick={() => void save()} disabled={saving} className="min-h-11" aria-busy={saving}>
+          {saving ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Save aria-hidden="true" />}{" "}
+          {t("sv.save")}
         </Button>
         <Button
           variant="outline"
@@ -213,7 +214,7 @@ export function SettingsView({ config, onConfigChange }: SettingsViewProps) {
           disabled={saving}
           className="min-h-11"
         >
-          <RotateCcw /> 还原
+          <RotateCcw aria-hidden="true" /> {t("sv.reset")}
         </Button>
       </div>
     </div>

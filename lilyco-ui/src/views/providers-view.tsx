@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ConfigView, ProviderView } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { ModelBrowser } from "@/components/model-browser";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,11 +81,11 @@ const emptyDraft: CustomDraft = {
 };
 
 export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
+  const { t } = useI18n();
   const [keyDialog, setKeyDialog] = useState<ProviderView | null>(null);
   const [keyValue, setKeyValue] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [modelsDialog, setModelsDialog] = useState<ProviderView | null>(null);
-  const [switching, setSwitching] = useState<string | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [draft, setDraft] = useState<CustomDraft>(emptyDraft);
   const [savingCustom, setSavingCustom] = useState(false);
@@ -93,7 +94,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
   async function saveKey(remove = false) {
     if (!keyDialog) return;
     if (!remove && !keyValue.trim()) {
-      toast.error("请输入 API Key");
+      toast.error(t("pv.toast.enterKey"));
       return;
     }
     setSavingKey(true);
@@ -104,11 +105,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
           : { api_keys: { [keyDialog.name]: keyValue.trim() } },
       );
       onConfigChange(cfg);
-      toast.success(remove ? "已移除 API Key" : "API Key 已保存");
+      toast.success(remove ? t("pv.toast.keyRemoved") : t("pv.toast.keySaved"));
       setKeyDialog(null);
       setKeyValue("");
     } catch (e) {
-      toast.error("保存失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("pv.toast.keyFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSavingKey(false);
     }
@@ -116,7 +117,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
 
   async function saveCustom() {
     if (!draft.name.trim() || !draft.base_url.trim()) {
-      toast.error("请填写名称和 Base URL");
+      toast.error(t("pv.toast.needNameUrl"));
       return;
     }
     setSavingCustom(true);
@@ -134,11 +135,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
         },
       });
       onConfigChange(cfg);
-      toast.success("自定义供应商已保存");
+      toast.success(t("pv.toast.customSaved"));
       setCustomOpen(false);
       setDraft(emptyDraft);
     } catch (e) {
-      toast.error("保存失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("pv.toast.customFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSavingCustom(false);
     }
@@ -149,24 +150,25 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
     try {
       const cfg = await api.updateConfig({ remove_custom_providers: [name] });
       onConfigChange(cfg);
-      toast.success(`已删除自定义供应商 ${name}`);
+      toast.success(t("pv.toast.customDeleted", { name }));
     } catch (e) {
-      toast.error("删除失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("pv.toast.customDeleteFail"), {
+        description: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       setDeleting(null);
     }
   }
 
   async function switchTo(providerName: string, model: string) {
-    setSwitching(model);
     try {
       const cfg = await api.switchModel(providerName, model);
       onConfigChange(cfg);
-      toast.success(`已切换默认模型为 ${model}`, { description: `供应商：${providerName}` });
+      toast.success(t("pv.toast.switched", { model }), {
+        description: t("pv.toast.switchedDesc", { provider: providerName }),
+      });
     } catch (e) {
-      toast.error("切换失败", { description: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setSwitching(null);
+      toast.error(t("pv.toast.switchFail"), { description: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -174,13 +176,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold">模型供应商</h2>
-          <p className="text-sm text-muted-foreground">
-            管理 API Key、自定义 OpenAI 兼容网关，并实时获取各供应商的模型列表。
-          </p>
+          <h2 className="text-xl font-semibold">{t("pv.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("pv.subtitle")}</p>
         </div>
         <Button onClick={() => setCustomOpen(true)} className="min-h-10">
-          <Plus /> 添加自定义供应商
+          <Plus aria-hidden="true" /> {t("pv.addCustom")}
         </Button>
       </div>
 
@@ -193,12 +193,12 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {p.builtin ? (
-                      <Cloud className="size-4 text-muted-foreground" />
+                      <Cloud aria-hidden="true" className="size-4 text-muted-foreground" />
                     ) : (
-                      <Server className="size-4 text-muted-foreground" />
+                      <Server aria-hidden="true" className="size-4 text-muted-foreground" />
                     )}
                     <CardTitle className="font-mono text-sm">{p.name}</CardTitle>
-                    {active && <Badge variant="default">当前默认</Badge>}
+                    {active && <Badge variant="default">{t("pv.currentDefault")}</Badge>}
                   </div>
                   {p.builtin ? (
                     <Badge variant="secondary">{p.kind}</Badge>
@@ -209,17 +209,18 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                 <CardDescription className="flex flex-wrap items-center gap-2">
                   {p.key_set ? (
                     <Badge variant="success">
-                      <KeyRound className="size-3" /> Key {p.key_masked}
+                      <KeyRound aria-hidden="true" className="size-3" />{" "}
+                      {t("pv.key", { masked: p.key_masked ?? "" })}
                     </Badge>
                   ) : p.env_set ? (
-                    <Badge variant="success">环境变量 {p.env_var}</Badge>
+                    <Badge variant="success">{t("ob.keyEnv", { var: p.env_var })}</Badge>
                   ) : p.ready ? (
-                    <Badge variant="secondary">无需 Key</Badge>
+                    <Badge variant="secondary">{t("pv.noKeyNeeded")}</Badge>
                   ) : (
-                    <Badge variant="warning">未配置 Key</Badge>
+                    <Badge variant="warning">{t("pv.keyMissing")}</Badge>
                   )}
                   {p.key_set && p.env_set && (
-                    <Badge variant="outline">另已设置 {p.env_var}</Badge>
+                    <Badge variant="outline">{t("pv.envAlso", { var: p.env_var })}</Badge>
                   )}
                 </CardDescription>
               </CardHeader>
@@ -227,19 +228,19 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                 <dl className="grid grid-cols-[84px_1fr] gap-x-2 gap-y-1 text-xs">
                   {p.base_url && (
                     <>
-                      <dt className="text-muted-foreground">Base URL</dt>
+                      <dt className="text-muted-foreground">{t("pv.baseUrl")}</dt>
                       <dd className="font-mono break-all">{p.base_url}</dd>
                     </>
                   )}
                   {p.env_var && (
                     <>
-                      <dt className="text-muted-foreground">环境变量</dt>
+                      <dt className="text-muted-foreground">{t("pv.envVar")}</dt>
                       <dd className="font-mono">{p.env_var}</dd>
                     </>
                   )}
                   {p.default_model && (
                     <>
-                      <dt className="text-muted-foreground">默认模型</dt>
+                      <dt className="text-muted-foreground">{t("pv.defaultModel")}</dt>
                       <dd className="font-mono break-all">{p.default_model}</dd>
                     </>
                   )}
@@ -255,7 +256,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                         setKeyValue("");
                       }}
                     >
-                      <KeyRound /> {p.key_set ? "更换 / 移除 Key" : "填写 Key"}
+                      <KeyRound aria-hidden="true" /> {p.key_set ? t("pv.changeKey") : t("pv.setKey")}
                     </Button>
                   )}
                   <Button
@@ -264,12 +265,12 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                     className="min-h-9"
                     onClick={() => setModelsDialog(p)}
                   >
-                    获取模型 / 切换
+                    {t("pv.fetchModels")}
                   </Button>
                   {p.builtin && KEY_URLS[p.name] && (
                     <Button variant="ghost" size="sm" className="min-h-9" asChild>
                       <a href={KEY_URLS[p.name]} target="_blank" rel="noreferrer">
-                        获取 Key <ExternalLink />
+                        {t("pv.getKey")} <ExternalLink aria-hidden="true" />
                       </a>
                     </Button>
                   )}
@@ -281,8 +282,12 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                       disabled={deleting === p.name}
                       onClick={() => void deleteCustom(p.name)}
                     >
-                      {deleting === p.name ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                      删除
+                      {deleting === p.name ? (
+                        <Loader2 aria-hidden="true" className="animate-spin" />
+                      ) : (
+                        <Trash2 aria-hidden="true" />
+                      )}
+                      {t("common.delete")}
                     </Button>
                   )}
                 </div>
@@ -296,13 +301,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
       <Dialog open={!!keyDialog} onOpenChange={(o) => !o && setKeyDialog(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>设置 {keyDialog?.name} 的 API Key</DialogTitle>
-            <DialogDescription>
-              留空不会覆盖已保存的 Key。Key 将写入本机 config.toml（权限 0600），页面仅显示掩码。
-            </DialogDescription>
+            <DialogTitle>{t("pv.keyDialogTitle", { name: keyDialog?.name ?? "" })}</DialogTitle>
+            <DialogDescription>{t("pv.keyDialogDesc")}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="prov-key">新的 API Key</Label>
+            <Label htmlFor="prov-key">{t("pv.newKeyLabel")}</Label>
             <Input
               id="prov-key"
               type="password"
@@ -310,7 +313,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
               spellCheck={false}
               value={keyValue}
               onChange={(e) => setKeyValue(e.target.value)}
-              placeholder={keyDialog?.key_set ? `当前：${keyDialog.key_masked}` : "输入 API Key"}
+              placeholder={
+                keyDialog?.key_set
+                  ? t("pv.currentMasked", { masked: keyDialog.key_masked ?? "" })
+                  : t("ob.keyPlaceholderEnter")
+              }
             />
           </div>
           <DialogFooter>
@@ -321,15 +328,11 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                 disabled={savingKey}
                 className="min-h-11"
               >
-                移除已保存的 Key
+                {t("pv.removeSavedKey")}
               </Button>
             )}
-            <Button
-              onClick={() => void saveKey(false)}
-              disabled={savingKey}
-              className="min-h-11"
-            >
-              {savingKey && <Loader2 className="animate-spin" />} 保存
+            <Button onClick={() => void saveKey(false)} disabled={savingKey} className="min-h-11">
+              {savingKey && <Loader2 aria-hidden="true" className="animate-spin" />} {t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -339,16 +342,16 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
       <Dialog open={!!modelsDialog} onOpenChange={(o) => !o && setModelsDialog(null)}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{modelsDialog?.name} · 模型列表</DialogTitle>
-            <DialogDescription>
-              点击模型即可将其设为 zerostack 的当前默认模型。
-            </DialogDescription>
+            <DialogTitle>
+              {modelsDialog ? t("pv.modelsDialogTitle", { name: modelsDialog.name }) : ""}
+            </DialogTitle>
+            <DialogDescription>{t("pv.modelsDialogDesc")}</DialogDescription>
           </DialogHeader>
           {modelsDialog && (
             <ModelBrowser
               provider={modelsDialog.name}
               selected={config.provider === modelsDialog.name ? (config.model ?? undefined) : undefined}
-              actionLabel={switching === "__any__" ? "切换中…" : "设为当前"}
+              actionLabel={t("pv.setCurrent")}
               onSelect={(m) => {
                 if (modelsDialog) void switchTo(modelsDialog.name, m.id);
               }}
@@ -361,110 +364,108 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
       <Dialog open={customOpen} onOpenChange={setCustomOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>添加自定义供应商</DialogTitle>
-            <DialogDescription>
-              接入任意 OpenAI / Anthropic / Gemini 兼容网关（vLLM、LiteLLM、公司中转等）。
-            </DialogDescription>
+            <DialogTitle>{t("pv.customTitle")}</DialogTitle>
+            <DialogDescription>{t("pv.customDesc")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="cp-name">名称（唯一标识）</Label>
+              <Label htmlFor="cp-name">{t("pv.customName")}</Label>
               <Input
                 id="cp-name"
                 className="font-mono"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                placeholder="例如 lan-vllm"
+                placeholder={t("pv.customNamePlaceholder")}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label>协议类型</Label>
+                <Label htmlFor="cp-type">{t("pv.customType")}</Label>
                 <Select
                   value={draft.provider_type}
                   onValueChange={(v) => setDraft({ ...draft, provider_type: v })}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="cp-type" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {PROVIDER_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
+                    {PROVIDER_TYPES.map((ty) => (
+                      <SelectItem key={ty} value={ty}>
+                        {ty}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-1.5">
-                <Label>API 风格</Label>
+                <Label htmlFor="cp-style">{t("pv.customStyle")}</Label>
                 <Select
                   value={draft.api_style}
                   onValueChange={(v) => setDraft({ ...draft, api_style: v })}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="cp-style" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="completions">completions（Chat Completions）</SelectItem>
-                    <SelectItem value="responses">responses（Responses API）</SelectItem>
+                    <SelectItem value="completions">{t("pv.customStyleCompletions")}</SelectItem>
+                    <SelectItem value="responses">{t("pv.customStyleResponses")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="cp-url">Base URL</Label>
+              <Label htmlFor="cp-url">{t("pv.customBaseUrl")}</Label>
               <Input
                 id="cp-url"
                 className="font-mono"
                 value={draft.base_url}
                 onChange={(e) => setDraft({ ...draft, base_url: e.target.value })}
-                placeholder="http://192.168.1.10:8000/v1"
+                placeholder={t("pv.customBaseUrlPlaceholder")}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
-                <Label htmlFor="cp-env">API Key 环境变量（可选）</Label>
+                <Label htmlFor="cp-env">{t("pv.customEnv")}</Label>
                 <Input
                   id="cp-env"
                   className="font-mono"
                   value={draft.api_key_env}
                   onChange={(e) => setDraft({ ...draft, api_key_env: e.target.value })}
-                  placeholder="LAN_VLLM_API_KEY"
+                  placeholder={t("pv.customEnvPlaceholder")}
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="cp-model">默认模型（可选）</Label>
+                <Label htmlFor="cp-model">{t("pv.customModel")}</Label>
                 <Input
                   id="cp-model"
                   className="font-mono"
                   value={draft.model}
                   onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                  placeholder="qwen3-coder"
+                  placeholder={t("pv.customModelPlaceholder")}
                 />
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
               <div>
-                <div className="text-sm font-medium">接受无效 TLS 证书</div>
-                <div className="text-xs text-muted-foreground">
-                  仅用于自签名证书的局域网网关（存在中间人风险）
+                <div className="text-sm font-medium">
+                  <label htmlFor="cp-tls">{t("pv.customTls")}</label>
                 </div>
+                <div className="text-xs text-muted-foreground">{t("pv.customTlsDesc")}</div>
               </div>
               <Switch
+                id="cp-tls"
                 checked={draft.danger_accept_invalid_certs}
-                onCheckedChange={(v) =>
-                  setDraft({ ...draft, danger_accept_invalid_certs: v })
-                }
+                onCheckedChange={(v) => setDraft({ ...draft, danger_accept_invalid_certs: v })}
               />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCustomOpen(false)} className="min-h-11">
-              取消
+              {t("common.cancel")}
             </Button>
             <Button onClick={() => void saveCustom()} disabled={savingCustom} className="min-h-11">
-              {savingCustom ? <Loader2 className="animate-spin" /> : <Check />} 保存
+              {savingCustom ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}{" "}
+              {t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>

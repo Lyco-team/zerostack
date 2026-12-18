@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ConfigView, ModelView, ProviderView, TestResult } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { ModelBrowser } from "@/components/model-browser";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
+type T = (key: string, vars?: Record<string, string | number>) => string;
+
 interface ProviderHint {
   label: string;
   keyUrl?: string;
@@ -34,57 +37,56 @@ interface ProviderHint {
   note?: string;
 }
 
-const PROVIDER_HINTS: Record<string, ProviderHint> = {
-  openrouter: {
-    label: "OpenRouter",
-    keyUrl: "https://openrouter.ai/keys",
-    placeholder: "sk-or-v1-...",
-    note: "一个 Key 访问数百个模型，适合快速开始。",
-  },
-  openai: {
-    label: "OpenAI",
-    keyUrl: "https://platform.openai.com/api-keys",
-    placeholder: "sk-...",
-  },
-  anthropic: {
-    label: "Anthropic",
-    keyUrl: "https://console.anthropic.com/settings/keys",
-    placeholder: "sk-ant-...",
-  },
-  gemini: {
-    label: "Google Gemini",
-    keyUrl: "https://aistudio.google.com/apikey",
-    placeholder: "AIza...",
-  },
-  ollama: {
-    label: "Ollama（本地）",
-    keyOptional: true,
-    placeholder: "本地服务通常不需要 Key",
-    note: "本地运行的 Ollama 服务不需要 API Key。",
-  },
-  "opencode-zen": {
-    label: "OpenCode Zen",
-    keyUrl: "https://opencode.ai/auth",
-    placeholder: "oc_sk_...",
-    keyOptional: true,
-    note: "不填 Key 也可以使用免费模型。",
-  },
-  "opencode-go": {
-    label: "OpenCode Go",
-    keyUrl: "https://opencode.ai/auth",
-    placeholder: "oc_sk_...",
-    note: "OpenCode Go 订阅的 Key，覆盖 DeepSeek / Kimi / Qwen 等模型。",
-  },
-};
-
-function hintFor(p: ProviderView): ProviderHint {
-  return (
-    PROVIDER_HINTS[p.name] ?? {
-      label: p.name,
-      placeholder: p.env_var ? `或通过环境变量 ${p.env_var}` : "可留空",
-      keyOptional: !p.env_var,
-    }
-  );
+function hintFor(p: ProviderView, t: T): ProviderHint {
+  switch (p.name) {
+    case "openrouter":
+      return {
+        label: "OpenRouter",
+        keyUrl: "https://openrouter.ai/keys",
+        placeholder: "sk-or-v1-...",
+        note: t("hint.openrouter.note"),
+      };
+    case "openai":
+      return { label: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", placeholder: "sk-..." };
+    case "anthropic":
+      return {
+        label: "Anthropic",
+        keyUrl: "https://console.anthropic.com/settings/keys",
+        placeholder: "sk-ant-...",
+      };
+    case "gemini":
+      return { label: "Google Gemini", keyUrl: "https://aistudio.google.com/apikey", placeholder: "AIza..." };
+    case "ollama":
+      return {
+        label: t("hint.ollama.label"),
+        keyOptional: true,
+        placeholder: t("hint.ollama.placeholder"),
+        note: t("hint.ollama.note"),
+      };
+    case "opencode-zen":
+      return {
+        label: t("hint.zen.label"),
+        keyUrl: "https://opencode.ai/auth",
+        placeholder: "oc_sk_...",
+        keyOptional: true,
+        note: t("hint.zen.note"),
+      };
+    case "opencode-go":
+      return {
+        label: t("hint.opencodeGo.label"),
+        keyUrl: "https://opencode.ai/auth",
+        placeholder: "oc_sk_...",
+        note: t("hint.opencodeGo.note"),
+      };
+    default:
+      return {
+        label: p.name,
+        placeholder: p.env_var
+          ? t("hint.custom.placeholder", { var: p.env_var })
+          : t("hint.custom.placeholderNoEnv"),
+        keyOptional: !p.env_var,
+      };
+  }
 }
 
 function quickNameFrom(model: string): string {
@@ -95,7 +97,7 @@ function quickNameFrom(model: string): string {
     .slice(0, 40);
 }
 
-const STEPS = ["欢迎", "供应商", "密钥", "模型", "完成"] as const;
+const STEP_COUNT = 5;
 
 export interface OnboardingProps {
   config: ConfigView;
@@ -104,6 +106,7 @@ export interface OnboardingProps {
 }
 
 export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) {
+  const { t } = useI18n();
   const [step, setStep] = useState(0);
   const [providerName, setProviderName] = useState<string>(config.provider ?? "");
   const [keyInput, setKeyInput] = useState("");
@@ -121,7 +124,7 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
     () => providers.find((p) => p.name === providerName),
     [providers, providerName],
   );
-  const hint = provider ? hintFor(provider) : undefined;
+  const hint = provider ? hintFor(provider, t) : undefined;
   const effectiveKey = keyInput.trim() ? keyInput.trim() : undefined;
   const chosenModel = model.trim() || manualModel.trim();
 
@@ -150,11 +153,13 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
     try {
       const res = await api.testProvider(provider.name, chosenModel, effectiveKey || undefined);
       setTestResult(res);
-      toast.success(`连接成功，获取到 ${res.models_count} 个模型（${res.latency_ms} ms）`);
+      toast.success(
+        t("ob.toast.connOk", { count: res.models_count, ms: res.latency_ms }),
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setTestResult(null);
-      toast.error("连接测试失败", { description: msg });
+      toast.error(t("ob.toast.connFail"), { description: msg });
     } finally {
       setTesting(false);
     }
@@ -175,9 +180,9 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
       const cfg = await api.updateConfig(upd);
       await api.completeOnboarding();
       onConfigChange({ ...cfg, onboarded: true });
-      toast.success("配置已保存，引导完成");
+      toast.success(t("ob.toast.saved"));
     } catch (e) {
-      toast.error("保存失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("ob.toast.saveFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
@@ -189,11 +194,13 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
       await api.completeOnboarding();
       onSkip();
     } catch (e) {
-      toast.error("无法跳过", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("ob.toast.skipFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSkipping(false);
     }
   }
+
+  const stepName = t(`ob.steps.${step}`);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:py-10">
@@ -202,15 +209,15 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
         <MoonlightBeams />
         <div className="relative z-10 flex flex-col gap-2">
           <Badge variant="outline" className="w-fit border-white/20 bg-black/30 text-white/90">
-            <Sparkles className="size-3" /> Lilyco × zerostack
+            <Sparkles aria-hidden="true" className="size-3" /> Lilyco × zerostack
           </Badge>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-            欢迎使用 lilyco-ui
+            {t("ob.title")}
           </h1>
           <p className="max-w-xl text-sm text-white/70">
-            填写模型供应商与 API Key，实时获取可用模型并切换默认模型。所有配置写入{" "}
+            {t("ob.subtitleA")}
             <code className="rounded bg-black/40 px-1.5 py-0.5 text-xs">{config.config_path}</code>
-            ，密钥只保存在本机且不会回显。
+            {t("ob.subtitleB")}
           </p>
         </div>
       </div>
@@ -219,47 +226,38 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            第 {step + 1} / {STEPS.length} 步 · {STEPS[step]}
+            {t("ob.step", { current: step + 1, total: STEP_COUNT, name: stepName })}
           </span>
           <button
             type="button"
             onClick={() => void handleSkip()}
             disabled={skipping}
-            className="min-h-9 px-2 text-xs underline-offset-4 hover:underline disabled:opacity-50"
+            className="min-h-9 px-2 text-xs underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
           >
-            {skipping ? "跳过中…" : "暂时跳过，稍后配置"}
+            {skipping ? t("ob.skipping") : t("ob.skip")}
           </button>
         </div>
-        <Progress value={((step + 1) / STEPS.length) * 100} />
+        <Progress
+          value={((step + 1) / STEP_COUNT) * 100}
+          aria-label={t("ob.step", { current: step + 1, total: STEP_COUNT, name: stepName })}
+        />
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {step === 0 && "开始之前"}
-            {step === 1 && "选择模型供应商"}
-            {step === 2 && "填写 API Key"}
-            {step === 3 && "获取并选择模型"}
-            {step === 4 && "确认并测试"}
-          </CardTitle>
-          <CardDescription>
-            {step === 0 && "lilyco-ui 会引导你完成 zerostack 的最小可用配置，通常不到一分钟。"}
-            {step === 1 && "选择你已有账号或本地运行的供应商，也可以先在「供应商」页添加自定义网关。"}
-            {step === 2 && "密钥通过本机接口保存到 config.toml（0600 权限），不会在页面中回显。"}
-            {step === 3 && "从供应商实时拉取模型列表，按价格和上下文窗口挑选。"}
-            {step === 4 && "保存前可以先测试连接。完成后即可直接运行 zerostack。"}
-          </CardDescription>
+          <CardTitle>{t(`ob.title.${step}`)}</CardTitle>
+          <CardDescription>{t(`ob.desc.${step}`)}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {step === 0 && (
             <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { icon: KeyRound, title: "配置填写", text: "供应商、API Key、快捷模型与高级参数集中管理" },
-                { icon: PlugZap, title: "模型获取与切换", text: "实时拉取供应商模型列表，一键切换默认模型" },
-                { icon: ShieldCheck, title: "本机安全", text: "仅监听本机回环地址，Key 以掩码形式展示" },
+                { icon: KeyRound, title: t("ob.f1.title"), text: t("ob.f1.text") },
+                { icon: PlugZap, title: t("ob.f2.title"), text: t("ob.f2.text") },
+                { icon: ShieldCheck, title: t("ob.f3.title"), text: t("ob.f3.text") },
               ].map((f) => (
                 <div key={f.title} className="rounded-lg border bg-background/40 p-4">
-                  <f.icon className="mb-2 size-5 text-primary" />
+                  <f.icon aria-hidden="true" className="mb-2 size-5 text-primary" />
                   <div className="text-sm font-medium">{f.title}</div>
                   <div className="mt-1 text-xs text-muted-foreground">{f.text}</div>
                 </div>
@@ -268,14 +266,16 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
           )}
 
           {step === 1 && (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t("ob.title.1")}>
               {providers.map((p) => {
-                const h = hintFor(p);
+                const h = hintFor(p, t);
                 const active = providerName === p.name;
                 return (
                   <button
                     key={p.name}
                     type="button"
+                    role="radio"
+                    aria-checked={active}
                     onClick={() => {
                       setProviderName(p.name);
                       setModel(p.default_model ?? "");
@@ -284,28 +284,30 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                       if (p.name !== providerName) setKeyInput("");
                     }}
                     className={cn(
-                      "flex min-h-16 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      "flex min-h-16 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                       active && "border-primary bg-accent/60",
                     )}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <span className="font-medium">{h.label}</span>
                       {p.builtin ? (
-                        <Badge variant="secondary">内置</Badge>
+                        <Badge variant="secondary">{t("ob.builtin")}</Badge>
                       ) : (
-                        <Badge variant="outline">自定义</Badge>
+                        <Badge variant="outline">{t("ob.custom")}</Badge>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="font-mono">{p.name}</span>
                       {p.key_set ? (
-                        <Badge variant="success">已保存 Key {p.key_masked}</Badge>
+                        <Badge variant="success">
+                          {t("ob.keySaved", { masked: p.key_masked ?? "" })}
+                        </Badge>
                       ) : p.env_set ? (
-                        <Badge variant="success">环境变量 {p.env_var}</Badge>
+                        <Badge variant="success">{t("ob.keyEnv", { var: p.env_var })}</Badge>
                       ) : h.keyOptional ? (
-                        <Badge variant="secondary">无需 Key</Badge>
+                        <Badge variant="secondary">{t("ob.noKey")}</Badge>
                       ) : (
-                        <Badge variant="warning">未配置 Key</Badge>
+                        <Badge variant="warning">{t("ob.keyMissing")}</Badge>
                       )}
                     </div>
                   </button>
@@ -319,14 +321,18 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium">{hint.label}</span>
                 <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{provider.name}</code>
-                {provider.key_set && <Badge variant="success">已保存 {provider.key_masked}</Badge>}
+                {provider.key_set && (
+                  <Badge variant="success">
+                    {t("ob.keySaved", { masked: provider.key_masked ?? "" })}
+                  </Badge>
+                )}
                 {provider.env_set && (
-                  <Badge variant="success">已通过 {provider.env_var} 设置</Badge>
+                  <Badge variant="success">{t("ob.keyEnv", { var: provider.env_var })}</Badge>
                 )}
               </div>
               {hint.note && <p className="text-sm text-muted-foreground">{hint.note}</p>}
               <div className="flex flex-col gap-2">
-                <Label htmlFor="onb-key">API Key</Label>
+                <Label htmlFor="onb-key">{t("common.apiKey")}</Label>
                 <div className="flex gap-2">
                   <Input
                     id="onb-key"
@@ -335,8 +341,8 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                     spellCheck={false}
                     placeholder={
                       provider.key_set
-                        ? "已保存，留空则保持不变；输入新值可替换"
-                        : (hint.placeholder ?? "输入 API Key")
+                        ? t("ob.keyPlaceholderKeep")
+                        : (hint.placeholder ?? t("ob.keyPlaceholderEnter"))
                     }
                     value={keyInput}
                     onChange={(e) => setKeyInput(e.target.value)}
@@ -345,10 +351,11 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                     type="button"
                     variant="outline"
                     size="icon"
-                    aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+                    aria-label={showKey ? t("ob.hideKey") : t("ob.showKey")}
+                    aria-pressed={showKey}
                     onClick={() => setShowKey((v) => !v)}
                   >
-                    {showKey ? <EyeOff /> : <Eye />}
+                    {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                   </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -357,15 +364,13 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                       href={hint.keyUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                      className="inline-flex items-center gap-1 rounded text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
-                      获取 {hint.label} API Key <ExternalLink className="size-3" />
+                      {t("ob.getKey", { label: hint.label })} <ExternalLink aria-hidden="true" className="size-3" />
                     </a>
                   )}
                   {provider.env_var && (
-                    <span>
-                      也可使用环境变量 <code>{provider.env_var}</code>
-                    </span>
+                    <span>{t("ob.envHint", { var: provider.env_var })}</span>
                   )}
                 </div>
               </div>
@@ -375,22 +380,21 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
           {step === 3 && provider && (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-muted-foreground">供应商</span>
+                <span className="text-muted-foreground">{t("ob.provider")}</span>
                 <Badge variant="outline" className="font-mono">
                   {provider.name}
                 </Badge>
-                {effectiveKey && <Badge variant="secondary">使用刚填写的 Key</Badge>}
+                {effectiveKey && <Badge variant="secondary">{t("ob.keyJustEntered")}</Badge>}
               </div>
               <ModelBrowser
                 provider={provider.name}
                 apiKey={effectiveKey}
                 selected={chosenModel}
                 onSelect={(m) => void handleSelectModel(m)}
-                actionLabel="选择"
                 autoFetch
               />
               <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3">
-                <Label htmlFor="onb-manual">或手动填写模型 ID</Label>
+                <Label htmlFor="onb-manual">{t("ob.manualLabel")}</Label>
                 <Input
                   id="onb-manual"
                   value={manualModel}
@@ -398,17 +402,18 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                     setManualModel(e.target.value);
                     if (e.target.value) setModel("");
                   }}
-                  placeholder="例如 deepseek-v4.1-flash"
+                  placeholder={t("ob.manualPlaceholder")}
                   className="font-mono"
+                  aria-describedby="onb-manual-hint"
                 />
-                <p className="text-xs text-muted-foreground">
-                  列表拉取失败时可手动输入供应商支持的模型 ID。
+                <p id="onb-manual-hint" className="text-xs text-muted-foreground">
+                  {t("ob.manualHint")}
                 </p>
               </div>
               {chosenModel && (
-                <Alert variant="success">
-                  <CheckCircle2 />
-                  <AlertTitle>已选择模型</AlertTitle>
+                <Alert variant="success" role="status">
+                  <CheckCircle2 aria-hidden="true" />
+                  <AlertTitle>{t("ob.selectedModel")}</AlertTitle>
                   <AlertDescription className="font-mono break-all">{chosenModel}</AlertDescription>
                 </Alert>
               )}
@@ -418,34 +423,35 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
           {step === 4 && provider && (
             <div className="flex flex-col gap-4">
               <dl className="grid gap-2 rounded-lg border bg-background/40 p-4 text-sm sm:grid-cols-[120px_1fr]">
-                <dt className="text-muted-foreground">供应商</dt>
+                <dt className="text-muted-foreground">{t("ob.sumProvider")}</dt>
                 <dd className="font-mono break-all">{provider.name}</dd>
-                <dt className="text-muted-foreground">默认模型</dt>
+                <dt className="text-muted-foreground">{t("ob.sumModel")}</dt>
                 <dd className="font-mono break-all">{chosenModel}</dd>
-                <dt className="text-muted-foreground">API Key</dt>
+                <dt className="text-muted-foreground">{t("ob.sumKey")}</dt>
                 <dd>
                   {effectiveKey
-                    ? "将保存新填写的 Key（掩码显示）"
+                    ? t("ob.sumNewKey")
                     : provider.key_set
-                      ? `保持已保存的 Key（${provider.key_masked}）`
+                      ? t("ob.sumKeepKey", { masked: provider.key_masked ?? "" })
                       : provider.env_set
-                        ? `使用环境变量 ${provider.env_var}`
+                        ? t("ob.sumEnvKey", { var: provider.env_var })
                         : hint?.keyOptional
-                          ? "无需 Key"
-                          : "未提供"}
+                          ? t("ob.sumNoKey")
+                          : t("ob.sumMissingKey")}
                 </dd>
               </dl>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="onb-quick">同时保存为快捷模型（可选）</Label>
+                <Label htmlFor="onb-quick">{t("ob.quickLabel")}</Label>
                 <Input
                   id="onb-quick"
                   value={quickName}
                   onChange={(e) => setQuickName(e.target.value)}
-                  placeholder="例如 deepseek"
+                  placeholder={t("ob.quickPlaceholder")}
                   className="font-mono"
+                  aria-describedby="onb-quick-hint"
                 />
-                <p className="text-xs text-muted-foreground">
-                  在 zerostack 中可用 Alt+M 或 <code>--quick-model</code> 快速切换。
+                <p id="onb-quick-hint" className="text-xs text-muted-foreground">
+                  {t("ob.quickHint")}
                 </p>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -454,16 +460,26 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
                   variant="outline"
                   onClick={() => void handleTest()}
                   disabled={testing || !chosenModel}
+                  aria-busy={testing}
                 >
-                  {testing ? <Loader2 className="animate-spin" /> : <PlugZap />}
-                  {testing ? "测试中…" : "测试连接"}
+                  {testing ? (
+                    <Loader2 aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <PlugZap aria-hidden="true" />
+                  )}
+                  {testing ? t("ob.testing") : t("ob.test")}
                 </Button>
-                {testResult && (
-                  <span className="text-xs text-emerald-300">
-                    通过 · {testResult.models_count} 个模型 · {testResult.latency_ms} ms
-                    {testResult.model_found === false && " · 注意：列表中未找到该模型 ID"}
-                  </span>
-                )}
+                <span role="status" aria-live="polite" className="text-xs text-emerald-300">
+                  {testResult && (
+                    <>
+                      {t("ob.testPassed", {
+                        count: testResult.models_count,
+                        ms: testResult.latency_ms,
+                      })}
+                      {testResult.model_found === false && t("ob.testMissing")}
+                    </>
+                  )}
+                </span>
               </div>
             </div>
           )}
@@ -477,24 +493,25 @@ export function Onboarding({ config, onConfigChange, onSkip }: OnboardingProps) 
           disabled={step === 0 || saving}
           className="min-h-11"
         >
-          <ArrowLeft /> 上一步
+          <ArrowLeft aria-hidden="true" /> {t("common.back")}
         </Button>
-        {step < STEPS.length - 1 ? (
-          <Button
-            onClick={() => setStep((s) => s + 1)}
-            disabled={!canNext}
-            className="min-h-11"
-          >
-            下一步 <ArrowRight />
+        {step < STEP_COUNT - 1 ? (
+          <Button onClick={() => setStep((s) => s + 1)} disabled={!canNext} className="min-h-11">
+            {t("common.next")} <ArrowRight aria-hidden="true" />
           </Button>
         ) : (
           <Button
             onClick={() => void handleFinish()}
             disabled={saving || !provider || !chosenModel}
             className="min-h-11"
+            aria-busy={saving}
           >
-            {saving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-            {saving ? "保存中…" : "保存并完成"}
+            {saving ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <CheckCircle2 aria-hidden="true" />
+            )}
+            {saving ? t("ob.saving") : t("ob.finish")}
           </Button>
         )}
       </div>

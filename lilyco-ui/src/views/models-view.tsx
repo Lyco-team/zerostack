@@ -3,6 +3,7 @@ import { Check, Loader2, Plus, Star, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ConfigView, ModelView } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { ModelBrowser } from "@/components/model-browser";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +24,7 @@ export interface ModelsViewProps {
 }
 
 export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
+  const { t } = useI18n();
   const [providerName, setProviderName] = useState(config.provider ?? config.providers[0]?.name ?? "");
   const [apiKey, setApiKey] = useState("");
   const [picked, setPicked] = useState<ModelView | null>(null);
@@ -45,9 +47,11 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
     try {
       const cfg = await api.switchModel(provider, model);
       onConfigChange(cfg);
-      toast.success(`已切换默认模型：${model}`, { description: `供应商：${provider}` });
+      toast.success(t("mv.toast.switched", { model }), {
+        description: t("mv.toast.switchedDesc", { provider }),
+      });
     } catch (e) {
-      toast.error("切换失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("mv.toast.switchFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSwitching(false);
     }
@@ -57,7 +61,7 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
     if (!picked || !providerName) return;
     const name = quickName.trim() || picked.id.replace(/^.*\//, "").replace(/[^a-zA-Z0-9._-]+/g, "-");
     if (!name) {
-      toast.error("请填写快捷模型名称");
+      toast.error(t("mv.toast.needQuickName"));
       return;
     }
     setSavingQuick(true);
@@ -71,10 +75,10 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
         picked.context_length ?? undefined,
       );
       onConfigChange(cfg);
-      toast.success(`已保存快捷模型 ${name}`);
+      toast.success(t("mv.toast.quickSaved", { name }));
       setQuickName("");
     } catch (e) {
-      toast.error("保存失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("mv.toast.saveFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSavingQuick(false);
     }
@@ -83,17 +87,17 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
   async function addQuick() {
     const name = newQuick.name.trim();
     if (!name || !newQuick.provider || !newQuick.model.trim()) {
-      toast.error("请填写名称、供应商和模型 ID");
+      toast.error(t("mv.toast.needFields"));
       return;
     }
     setBusyQuick("__add__");
     try {
       const cfg = await api.upsertQuickModel(name, newQuick.provider, newQuick.model.trim());
       onConfigChange(cfg);
-      toast.success(`已添加快捷模型 ${name}`);
+      toast.success(t("mv.toast.quickAdded", { name }));
       setNewQuick({ name: "", provider: newQuick.provider, model: "" });
     } catch (e) {
-      toast.error("添加失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("mv.toast.addFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusyQuick(null);
     }
@@ -106,9 +110,11 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
     try {
       const cfg = await api.switchModel(q.provider, q.model);
       onConfigChange(cfg);
-      toast.success(`已切换到 ${q.model}`, { description: `快捷模型：${name}` });
+      toast.success(t("mv.toast.quickSwitched", { model: q.model }), {
+        description: t("mv.toast.quickSwitchedDesc", { name }),
+      });
     } catch (e) {
-      toast.error("切换失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("mv.toast.switchFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusyQuick(null);
     }
@@ -119,9 +125,9 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
     try {
       const cfg = await api.deleteQuickModel(name);
       onConfigChange(cfg);
-      toast.success(`已删除快捷模型 ${name}`);
+      toast.success(t("mv.toast.quickDeleted", { name }));
     } catch (e) {
-      toast.error("删除失败", { description: e instanceof Error ? e.message : String(e) });
+      toast.error(t("mv.toast.deleteFail"), { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusyQuick(null);
     }
@@ -130,52 +136,63 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="text-xl font-semibold">模型获取与切换</h2>
-        <p className="text-sm text-muted-foreground">
-          实时从供应商获取模型列表，切换 zerostack 默认模型，或保存为快捷模型（Alt+M 切换）。
-        </p>
+        <h2 className="text-xl font-semibold">{t("mv.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("mv.subtitle")}</p>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Zap className="size-4 text-primary" /> 当前默认模型
+            <Zap aria-hidden="true" className="size-4 text-primary" /> {t("mv.currentTitle")}
           </CardTitle>
           <CardDescription>
-            修改后写入 config.toml 的 <code>provider</code> 与 <code>model</code>，下次启动 zerostack 生效。
+            {t("mv.currentDescA")}
+            <code>provider</code>
+            {t("mv.currentDescB")}
+            <code>model</code>
+            {t("mv.currentDescC")}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="outline" className="font-mono">
-            {config.provider ?? "未设置"}
+            {config.provider ?? t("app.unset")}
           </Badge>
           <span className="text-muted-foreground">/</span>
           <Badge variant="default" className="font-mono">
-            {config.model ?? "未设置"}
+            {config.model ?? t("app.unset")}
           </Badge>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>从供应商获取模型</CardTitle>
-          <CardDescription>
-            选择一个供应商后拉取实时模型列表。若该供应商尚未保存 Key，可在下方临时填入用于获取。
-          </CardDescription>
+          <CardTitle>{t("mv.fetchTitle")}</CardTitle>
+          <CardDescription>{t("mv.fetchDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label>供应商</Label>
-              <Select value={providerName} onValueChange={(v) => { setProviderName(v); setPicked(null); setApiKey(""); }}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="选择供应商" />
+              <Label htmlFor="mv-provider">{t("mv.provider")}</Label>
+              <Select
+                value={providerName}
+                onValueChange={(v) => {
+                  setProviderName(v);
+                  setPicked(null);
+                  setApiKey("");
+                }}
+              >
+                <SelectTrigger id="mv-provider" className="w-full">
+                  <SelectValue placeholder={t("mv.providerPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {config.providers.map((p) => (
                     <SelectItem key={p.name} value={p.name}>
                       {p.name}
-                      {p.key_set ? "（已保存 Key）" : p.ready ? "（无需 Key）" : "（未配置 Key）"}
+                      {p.key_set
+                        ? t("mv.suffixSaved")
+                        : p.ready
+                          ? t("mv.suffixReady")
+                          : t("mv.suffixMissing")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -183,7 +200,7 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="mv-key">
-                临时 API Key（可选{provider?.key_set ? "，留空用已保存的 Key" : ""}）
+                {t("mv.tempKey", { extra: provider?.key_set ? t("mv.tempKeyExtraKeep") : "" })}
               </Label>
               <Input
                 id="mv-key"
@@ -192,7 +209,11 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                 spellCheck={false}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={provider?.key_masked ? `已保存 ${provider.key_masked}` : "不保存，仅本次请求使用"}
+                placeholder={
+                  provider?.key_masked
+                    ? t("mv.tempKeyPlaceholderSaved", { masked: provider.key_masked })
+                    : t("mv.tempKeyPlaceholderUnsaved")
+                }
               />
             </div>
           </div>
@@ -203,16 +224,15 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
               apiKey={apiKey.trim() || undefined}
               selected={picked?.id}
               onSelect={(m) => setPicked(m)}
-              actionLabel="选择"
               autoFetch
             />
           )}
 
           {picked && (
             <div className="flex flex-col gap-3 rounded-lg border bg-background/40 p-4">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Check className="size-4 text-emerald-400" />
-                已选择 <span className="font-mono">{picked.id}</span>
+              <div className="flex flex-wrap items-center gap-2 text-sm" role="status" aria-live="polite">
+                <Check aria-hidden="true" className="size-4 text-emerald-400" />
+                {t("mv.picked")} <span className="font-mono">{picked.id}</span>
                 {providerName && (
                   <Badge variant="outline" className="font-mono">
                     {providerName}
@@ -224,15 +244,21 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                   onClick={() => providerName && void switchTo(providerName, picked.id)}
                   disabled={switching}
                   className="min-h-11"
+                  aria-busy={switching}
                 >
-                  {switching ? <Loader2 className="animate-spin" /> : <Zap />}
-                  切换为默认模型
+                  {switching ? (
+                    <Loader2 aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <Zap aria-hidden="true" />
+                  )}
+                  {t("mv.switchDefault")}
                 </Button>
                 <div className="flex flex-1 gap-2">
                   <Input
                     value={quickName}
                     onChange={(e) => setQuickName(e.target.value)}
-                    placeholder="快捷模型名称（可选）"
+                    placeholder={t("mv.quickNamePlaceholder")}
+                    aria-label={t("mv.quickNamePlaceholder")}
                     className="font-mono"
                   />
                   <Button
@@ -240,9 +266,14 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                     onClick={() => void saveQuickFromPicked()}
                     disabled={savingQuick}
                     className="min-h-11"
+                    aria-busy={savingQuick}
                   >
-                    {savingQuick ? <Loader2 className="animate-spin" /> : <Star />}
-                    存为快捷模型
+                    {savingQuick ? (
+                      <Loader2 aria-hidden="true" className="animate-spin" />
+                    ) : (
+                      <Star aria-hidden="true" />
+                    )}
+                    {t("mv.saveQuick")}
                   </Button>
                 </div>
               </div>
@@ -253,15 +284,19 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>快捷模型</CardTitle>
+          <CardTitle>{t("mv.quickTitle")}</CardTitle>
           <CardDescription>
-            在 zerostack 中通过 <code>Alt+M</code>、<code>/model</code> 或 <code>--quick-model &lt;name&gt;</code> 快速切换。
+            {t("mv.quickDescA")}
+            <code>Alt+M</code>
+            {t("mv.quickDescB")}
+            <code>/model</code>
+            {t("mv.quickDescC")}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {config.quick_models.length === 0 ? (
             <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-              还没有快捷模型。可在上方选择模型后「存为快捷模型」，或在下方手动添加。
+              {t("mv.quickEmpty")}
             </div>
           ) : (
             <ul className="flex flex-col gap-2">
@@ -275,14 +310,14 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-sm font-medium">{q.name}</span>
-                        {active && <Badge variant="default">当前</Badge>}
+                        {active && <Badge variant="default">{t("common.current")}</Badge>}
                       </div>
                       <div className="truncate text-xs text-muted-foreground">
                         <span className="font-mono">{q.provider}</span> ·{" "}
                         <span className="font-mono">{q.model}</span>
-                        {q.context_window ? ` · ctx ${q.context_window}` : ""}
+                        {q.context_window ? ` · ${t("common.ctx", { v: q.context_window })}` : ""}
                         {(q.input_token_cost > 0 || q.output_token_cost > 0) &&
-                          ` · $${q.input_token_cost}/$${q.output_token_cost} per M`}
+                          ` · $${q.input_token_cost}/$${q.output_token_cost}${t("mv.priceSuffix")}`}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">
@@ -292,9 +327,14 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                         className="min-h-9"
                         disabled={active || busyQuick === q.name}
                         onClick={() => void useQuick(q.name)}
+                        aria-label={`${t("mv.switch")} ${q.name}`}
                       >
-                        {busyQuick === q.name ? <Loader2 className="animate-spin" /> : <Zap />}
-                        切换
+                        {busyQuick === q.name ? (
+                          <Loader2 aria-hidden="true" className="animate-spin" />
+                        ) : (
+                          <Zap aria-hidden="true" />
+                        )}
+                        {t("mv.switch")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -302,8 +342,9 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                         className="min-h-9 text-destructive hover:text-destructive"
                         disabled={busyQuick === q.name}
                         onClick={() => void removeQuick(q.name)}
+                        aria-label={`${t("common.delete")} ${q.name}`}
                       >
-                        <Trash2 /> 删除
+                        <Trash2 aria-hidden="true" /> {t("common.delete")}
                       </Button>
                     </div>
                   </li>
@@ -313,20 +354,21 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
           )}
 
           <div className="rounded-lg border border-dashed p-4">
-            <div className="mb-3 text-sm font-medium">手动添加快捷模型</div>
+            <div className="mb-3 text-sm font-medium">{t("mv.addTitle")}</div>
             <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1.4fr_auto]">
               <Input
                 value={newQuick.name}
                 onChange={(e) => setNewQuick({ ...newQuick, name: e.target.value })}
-                placeholder="名称，如 deepseek"
+                placeholder={t("mv.namePlaceholder")}
+                aria-label={t("mv.namePlaceholder")}
                 className="font-mono"
               />
               <Select
                 value={newQuick.provider}
                 onValueChange={(v) => setNewQuick({ ...newQuick, provider: v })}
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="供应商" />
+                <SelectTrigger className="w-full" aria-label={t("mv.provider")}>
+                  <SelectValue placeholder={t("mv.provider")} />
                 </SelectTrigger>
                 <SelectContent>
                   {config.providers.map((p) => (
@@ -339,7 +381,8 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
               <Input
                 value={newQuick.model}
                 onChange={(e) => setNewQuick({ ...newQuick, model: e.target.value })}
-                placeholder="模型 ID"
+                placeholder={t("mv.modelPlaceholder")}
+                aria-label={t("mv.modelPlaceholder")}
                 className="font-mono"
               />
               <Button
@@ -347,8 +390,12 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
                 disabled={busyQuick === "__add__"}
                 className="min-h-11 sm:min-h-9"
               >
-                {busyQuick === "__add__" ? <Loader2 className="animate-spin" /> : <Plus />}
-                添加
+                {busyQuick === "__add__" ? (
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Plus aria-hidden="true" />
+                )}
+                {t("common.add")}
               </Button>
             </div>
           </div>
