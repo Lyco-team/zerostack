@@ -2,11 +2,11 @@
 name = "zerostack"
 version = "1.8.7"
 edition = "2024"
-authors = ["Giuseppe Della Vedova"]
-description = "Minimalistic coding agent written in Rust, optimized for memory footprint and performance"
+authors = ["Giuseppe Della Vedova", "LYCO Team (lilyco fork)"]
+description = "Lilyco fork of zerostack: minimalistic coding agent written in Rust, with the lilyco-ui web configuration & onboarding front-end"
 license = "GPL-3.0-only"
-homepage = "https://github.com/gi-dellav/zerostack"
-repository = "https://github.com/gi-dellav/zerostack"
+homepage = "https://github.com/Lyco-team/zerostack"
+repository = "https://github.com/Lyco-team/zerostack"
 readme = "README.md"
 keywords = ["ai", "cli", "dev"]
 
@@ -85,6 +85,7 @@ lsp-types = { version = "0.97", optional = true }
 mimalloc = { version = "0.1", default-features = false }
 base64 = { version = "0.23", optional = true }
 lopdf = { version = "0.48", optional = true }
+axum = "0.8"
 
 [dev-dependencies]
 # Adds rig-core's `test_utils` module (scripted `CompletionModel` test

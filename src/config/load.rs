@@ -64,6 +64,12 @@ pub fn config_file_path() -> PathBuf {
     resolve_config_path()
 }
 
+/// Load the global config file as-is (no project-local override, no CLI
+/// flags, no injected MCP defaults). A missing file reads as the default.
+pub fn load_global_config() -> io::Result<Config> {
+    read_config_file(&resolve_config_path())
+}
+
 fn default_quick_models() -> HashMap<String, QuickModelConfig> {
     let mut map = HashMap::new();
     map.insert(
@@ -137,7 +143,7 @@ pub fn save_quick_model(
 
 /// Parse the config file at `path` as-is (no project-local override, no CLI
 /// flags, no injected MCP defaults). A missing file reads as the default.
-fn read_config_file(path: &Path) -> io::Result<Config> {
+pub(crate) fn read_config_file(path: &Path) -> io::Result<Config> {
     if !path.exists() {
         return Ok(Config::default());
     }
@@ -591,7 +597,6 @@ fn strip_injected_mcp_defaults(cfg: &mut Config) {
 /// project-local override) or modified by CLI flags should use
 /// [`save_config_changes`] instead, so those values do not leak into the
 /// global file.
-#[cfg(test)]
 pub fn save_config(cfg: &Config) -> io::Result<()> {
     let mut cfg = cfg.clone();
     strip_injected_mcp_defaults(&mut cfg);

@@ -61,6 +61,28 @@ pub struct Cli {
     #[arg(long = "tutor", help = "Show getting started guide")]
     pub tutor: bool,
 
+    #[arg(
+        long = "lilyco-ui",
+        help = "Start the lilyco-ui web configuration & onboarding server and exit"
+    )]
+    pub lilyco_ui: bool,
+
+    #[arg(
+        long = "lilyco-ui-host",
+        help = "lilyco-ui bind host [default: 127.0.0.1]"
+    )]
+    pub lilyco_ui_host: Option<String>,
+
+    #[arg(long = "lilyco-ui-port", help = "lilyco-ui bind port [default: 38765]")]
+    pub lilyco_ui_port: Option<u16>,
+
+    #[arg(
+        long = "lilyco-ui-token",
+        env = "LILYCO_UI_TOKEN",
+        help = "Access token required when lilyco-ui binds a non-loopback host"
+    )]
+    pub lilyco_ui_token: Option<String>,
+
     #[arg(short = 'c', long = "continue", help = "Continue most recent session")]
     pub continue_session: bool,
 

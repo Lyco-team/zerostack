@@ -75,6 +75,10 @@ async fn run() -> anyhow::Result<()> {
         }
     }
 
+    if cli.lilyco_ui {
+        return extras::lilyco_ui::serve(&cli).await;
+    }
+
     if cli.tutor {
         return docs::show_get_started();
     }

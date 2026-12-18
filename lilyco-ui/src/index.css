@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@import "@lyco-team/lilyco-ui/styles.css";
+@import "@lyco-team/lilyco-ui/moonlight.css";
+@import "tw-animate-css";
+
+@source "../node_modules/@lyco-team/lilyco-ui/dist-lib";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.75rem;
+  --background: #0b0c10;
+  --foreground: #f4f5f7;
+  --card: #111319;
+  --card-foreground: #f4f5f7;
+  --popover: #14161d;
+  --popover-foreground: #f4f5f7;
+  --primary: #e6c875;
+  --primary-foreground: #17140c;
+  --secondary: #1c1f28;
+  --secondary-foreground: #e8eaf0;
+  --muted: #191c24;
+  --muted-foreground: #9aa1b2;
+  --accent: #232734;
+  --accent-foreground: #f4f5f7;
+  --destructive: #ef5350;
+  --destructive-foreground: #fff5f5;
+  --border: #262a36;
+  --input: #2b3040;
+  --ring: #e6c875;
+  --sidebar: #0e1015;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Inter", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
+  }
+  /* Mobile: keep form controls at >=16px to avoid iOS zoom, and touch targets >=44px. */
+  @media (max-width: 640px) {
+    input,
+    select,
+    textarea,
+    button {
+      font-size: 16px;
+    }
+  }
+}
