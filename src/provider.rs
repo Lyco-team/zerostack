@@ -1223,11 +1223,54 @@ pub(crate) fn http_total_timeout(
     }
 }
 
+/// Locates Termux's CA bundle under a prefix (`etc/tls/cert.pem` from the
+/// `ca-certificates` package, or `etc/ssl/certs/ca-certificates.crt`).
+fn find_termux_ca_bundle(
+    prefix: &std::path::Path,
+    mut is_file: impl FnMut(&std::path::Path) -> bool,
+) -> Option<std::path::PathBuf> {
+    ["etc/tls/cert.pem", "etc/ssl/certs/ca-certificates.crt"]
+        .into_iter()
+        .map(|rel| prefix.join(rel))
+        .find(|candidate| is_file(candidate))
+}
+
+/// Root certificates from Termux's `ca-certificates` bundle, used when the
+/// process runs on Android/Termux (static musl build): `rustls-platform-verifier`
+/// cannot read the Android system CA store from a CLI process there, so HTTPS
+/// would otherwise fail with "No CA certificates were loaded from the system".
+/// Skipped when the user set `SSL_CERT_FILE` explicitly.
+static TERMUX_ROOT_CERTS: std::sync::LazyLock<Option<Vec<reqwest::Certificate>>> =
+    std::sync::LazyLock::new(|| {
+        if std::env::var_os("SSL_CERT_FILE").is_some() {
+            return None;
+        }
+        let prefix = std::env::var_os("PREFIX")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.starts_with("/data/data/com.termux"))
+            .or_else(|| {
+                let default_prefix = std::path::PathBuf::from("/data/data/com.termux/files/usr");
+                default_prefix.is_dir().then_some(default_prefix)
+            })?;
+        let bundle = find_termux_ca_bundle(&prefix, |p| p.is_file())?;
+        let pem = std::fs::read(&bundle).ok()?;
+        let certs = reqwest::Certificate::from_pem_bundle(&pem).ok()?;
+        if certs.is_empty() {
+            return None;
+        }
+        tracing::debug!(path = %bundle.display(), count = certs.len(), "using Termux CA certificate bundle");
+        Some(certs)
+    });
+
+fn termux_root_certs() -> Option<&'static [reqwest::Certificate]> {
+    TERMUX_ROOT_CERTS.as_deref()
+}
+
 /// Builder with the defaults every provider client shares: user agent,
 /// keepalive, pool sizing, and the connect cap. Reused by the MCP, OAuth, and
 /// gist-upload clients so those timeouts/headers stay in one place.
 pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .user_agent(format!(
             "zerostack/{} (https://github.com/gi-dellav/zerostack)",
             env!("CARGO_PKG_VERSION")
@@ -1235,7 +1278,11 @@ pub(crate) fn base_client_builder() -> reqwest::ClientBuilder {
         .tcp_keepalive(Duration::from_secs(30))
         .pool_idle_timeout(Duration::from_secs(90))
         .pool_max_idle_per_host(8)
-        .connect_timeout(CONNECT_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT);
+    match termux_root_certs() {
+        Some(certs) => builder.tls_certs_only(certs.iter().cloned()),
+        None => builder,
+    }
 }
 
 /// Apply the settings that differ by purpose: the whole-request deadline
@@ -1628,5 +1675,30 @@ pub fn build_btw_agent(model: AnyModel, build: AgentBuild<'_>) -> AnyAgent {
         AnyModel::Anthropic(m) => AnyAgent::Anthropic(builder::build_btw_agent_inner(m, build)),
         AnyModel::Gemini(m) => AnyAgent::Gemini(builder::build_btw_agent_inner(m, build)),
         AnyModel::Ollama(m) => AnyAgent::Ollama(builder::build_btw_agent_inner(m, build)),
+    }
+}
+
+#[cfg(test)]
+mod termux_ca_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn finds_termux_ca_bundle_candidates() {
+        let prefix = Path::new("/data/data/com.termux/files/usr");
+        let preferred = find_termux_ca_bundle(prefix, |p| p.ends_with("etc/tls/cert.pem"));
+        assert_eq!(
+            preferred,
+            Some(prefix.join("etc/tls/cert.pem")),
+            "prefers Termux ca-certificates bundle"
+        );
+        let fallback =
+            find_termux_ca_bundle(prefix, |p| p.ends_with("etc/ssl/certs/ca-certificates.crt"));
+        assert_eq!(
+            fallback,
+            Some(prefix.join("etc/ssl/certs/ca-certificates.crt"))
+        );
+        assert_eq!(find_termux_ca_bundle(prefix, |_| false), None);
+        let _ = PathBuf::new();
     }
 }
