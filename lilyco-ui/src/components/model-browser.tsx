@@ -136,7 +136,12 @@ export function ModelBrowser({
       )}
 
       {models.length > 0 && (
-        <div className="max-h-[340px] overflow-y-auto overscroll-contain rounded-lg border">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={t("mb.listLabel")}
+          className="scroll-region max-h-[340px] overflow-y-auto overscroll-contain rounded-lg border"
+        >
           <ul className="divide-y divide-border" aria-label={t("mv.provider")}>
             {shown.map((m) => {
               const active = selected === m.id;

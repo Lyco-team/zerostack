@@ -5,10 +5,42 @@
 
 @source "../node_modules/@lyco-team/lilyco-ui/dist-lib";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --radius: 0.75rem;
+  color-scheme: light;
+  --background: #f7f8fa;
+  --foreground: #15171c;
+  --card: #ffffff;
+  --card-foreground: #15171c;
+  --popover: #ffffff;
+  --popover-foreground: #15171c;
+  --primary: #8a6d1f;
+  --primary-foreground: #fffdf6;
+  --secondary: #eceff4;
+  --secondary-foreground: #1c2028;
+  --muted: #eef1f6;
+  --muted-foreground: #4d5565;
+  --accent: #e9edf4;
+  --accent-foreground: #15171c;
+  --destructive: #c62828;
+  --destructive-foreground: #fff5f5;
+  --border: #d5d9e2;
+  --input: #b9c0cd;
+  --ring: #8a6d1f;
+  --sidebar: #ffffff;
+  --ok: #0f6b46;
+  --ok-bg: rgba(15, 107, 70, 0.1);
+  --ok-border: rgba(15, 107, 70, 0.35);
+  --warn: #8a5300;
+  --warn-bg: rgba(180, 110, 0, 0.12);
+  --warn-border: rgba(180, 110, 0, 0.4);
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
   --background: #0b0c10;
   --foreground: #f4f5f7;
   --card: #111319;
@@ -20,15 +52,21 @@
   --secondary: #1c1f28;
   --secondary-foreground: #e8eaf0;
   --muted: #191c24;
-  --muted-foreground: #9aa1b2;
+  --muted-foreground: #a7aebe;
   --accent: #232734;
   --accent-foreground: #f4f5f7;
-  --destructive: #ef5350;
+  --destructive: #f26b68;
   --destructive-foreground: #fff5f5;
-  --border: #262a36;
-  --input: #2b3040;
+  --border: #2b303d;
+  --input: #3a4154;
   --ring: #e6c875;
   --sidebar: #0e1015;
+  --ok: #7ee2b8;
+  --ok-bg: rgba(16, 185, 129, 0.15);
+  --ok-border: rgba(16, 185, 129, 0.35);
+  --warn: #fbd38d;
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --warn-border: rgba(245, 158, 11, 0.4);
 }
 
 @theme inline {
@@ -70,6 +108,17 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: "Inter", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* CJK-friendly body line height (lilyco UI mapping §5.2). */
+    line-height: 1.7;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  button,
+  label,
+  th {
+    line-height: 1.4;
   }
   code,
   pre,
@@ -87,13 +136,18 @@
   }
 }
 
-
 /* Visible focus ring for every interactive element (WCAG 2.4.7). */
 @layer base {
   :where(a, button, [role="button"], input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+/* Scrollable regions are keyboard reachable (WCAG 2.1.1): inner focus ring. */
+.scroll-region:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 /* Reduced motion: stop animation/transition but keep state text visible

@@ -33,7 +33,7 @@ export function GuideView({ config, onRestartOnboarding }: GuideViewProps) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold">{t("gv.title")}</h2>
+          <h1 className="text-xl font-semibold">{t("gv.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("gv.subtitle")}</p>
         </div>
         <Button variant="outline" onClick={() => void restart()} disabled={resetting} className="min-h-10">
@@ -65,7 +65,7 @@ export function GuideView({ config, onRestartOnboarding }: GuideViewProps) {
       </Card>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <KeyRound aria-hidden="true" className="size-4" /> {t("gv.envTitle")}
@@ -76,41 +76,41 @@ export function GuideView({ config, onRestartOnboarding }: GuideViewProps) {
             {config.providers
               .filter((p) => p.env_var)
               .map((p) => (
-                <div key={p.name} className="flex items-center justify-between gap-2">
-                  <code className="font-mono">{p.env_var}</code>
+                <div key={p.name} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <code className="break-all font-mono">{p.env_var}</code>
                   <span className="text-muted-foreground">{p.name}</span>
                 </div>
               ))}
-            <div className="flex items-center justify-between gap-2 border-t pt-2">
-              <code className="font-mono">ZS_PROVIDER / ZS_MODEL</code>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t pt-2">
+              <code className="break-all font-mono">ZS_PROVIDER / ZS_MODEL</code>
               <span className="text-muted-foreground">{t("gv.zsProvider")}</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono">ZS_CONFIG_DIR</code>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <code className="break-all font-mono">ZS_CONFIG_DIR</code>
               <span className="text-muted-foreground">{t("gv.zsConfigDir")}</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck aria-hidden="true" className="size-4" /> {t("gv.secTitle")}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
-            <p>
+            <p className="break-words">
               {t("gv.sec1A")}
-              <code>127.0.0.1</code>
+              <code className="break-all">127.0.0.1</code>
               {t("gv.sec1B")}
             </p>
-            <p>
+            <p className="break-words">
               {t("gv.sec2A")}
               <code className="ml-1">--lilyco-ui-token</code>
               {t("gv.sec2B")}
-              <code>LILYCO_UI_TOKEN</code>
+              <code className="break-all">LILYCO_UI_TOKEN</code>
               {t("gv.sec2C")}
-              <code>?token=...</code>
+              <code className="break-all">?token=...</code>
               {t("gv.sec2D")}
             </p>
             <p>{t("gv.sec3")}</p>

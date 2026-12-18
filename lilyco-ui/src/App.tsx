@@ -6,14 +6,26 @@ import {
   Globe,
   LayoutDashboard,
   Loader2,
+  Minus,
+  Monitor,
+  Moon,
+  Plus,
   RefreshCw,
   Server,
   Settings2,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ConfigView } from "@/lib/types";
-import { LOCALES, useI18n } from "@/lib/i18n";
+import { LOCALES, useI18n, type LanguageMode } from "@/lib/i18n";
+import {
+  SCALE_MAX,
+  SCALE_MIN,
+  SCALE_STEP,
+  usePreferences,
+  type ThemeMode,
+} from "@/lib/preferences";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -33,9 +45,18 @@ const NAV: { key: NavKey; icon: typeof LayoutDashboard }[] = [
   { key: "guide", icon: BookOpen },
 ];
 
+const LANG_MODES: LanguageMode[] = ["system", "zh-CN", "en"];
+const THEME_MODES: ThemeMode[] = ["system", "dark", "light"];
+
 function LanguageSwitcher() {
-  const { locale, setLocale, t } = useI18n();
-  const next = LOCALES.find((l) => l.code !== locale) ?? LOCALES[0];
+  const { mode, locale, setMode, t } = useI18n();
+  const label =
+    mode === "system"
+      ? t("app.langSystem")
+      : (LOCALES.find((l) => l.code === mode)?.label ?? mode);
+  const short =
+    mode === "system" ? (locale === "zh-CN" ? "中·自动" : "EN·auto") : locale === "zh-CN" ? "中" : "EN";
+  const next = LANG_MODES[(LANG_MODES.indexOf(mode) + 1) % LANG_MODES.length];
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -43,15 +64,89 @@ function LanguageSwitcher() {
           variant="ghost"
           size="sm"
           className="min-h-10 gap-1.5"
-          aria-label={`${t("app.switchLang")}: ${next.label}`}
-          onClick={() => setLocale(next.code)}
+          aria-label={`${t("app.switchLang")} (${t("app.languageLabel")}: ${label})`}
+          onClick={() => setMode(next)}
         >
           <Globe aria-hidden="true" className="size-4" />
-          <span className="text-xs font-medium">{locale === "zh-CN" ? "中文" : "EN"}</span>
+          <span className="text-xs font-medium">{short}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{t("app.switchLang")}</TooltipContent>
+      <TooltipContent>
+        {t("app.languageLabel")}: {label}
+      </TooltipContent>
     </Tooltip>
+  );
+}
+
+function ThemeSwitcher() {
+  const { t } = useI18n();
+  const { themeMode, setThemeMode, resolvedTheme } = usePreferences();
+  const label =
+    themeMode === "system"
+      ? t("app.themeSystem")
+      : themeMode === "dark"
+        ? t("app.themeDark")
+        : t("app.themeLight");
+  const next = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
+  const Icon = themeMode === "system" ? Monitor : resolvedTheme === "dark" ? Moon : Sun;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="min-h-10 min-w-10"
+          aria-label={`${t("app.theme")}: ${label}`}
+          onClick={() => setThemeMode(next)}
+        >
+          <Icon aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {t("app.theme")}: {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FontScaleControl() {
+  const { scale, setScale } = usePreferences();
+  const { t } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t("app.fontScale")}
+      className="flex items-center gap-1 rounded-lg border bg-background/40 p-0.5"
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-8 min-h-8"
+        disabled={scale <= SCALE_MIN}
+        aria-label={t("app.fontScaleDown")}
+        onClick={() => setScale(scale - SCALE_STEP)}
+      >
+        <Minus aria-hidden="true" className="size-3.5" />
+      </Button>
+      <button
+        type="button"
+        onClick={() => setScale(100)}
+        aria-label={t("app.fontScaleReset")}
+        className="min-w-11 rounded px-1 text-xs font-medium tabular-nums hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      >
+        {scale}%
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-8 min-h-8"
+        disabled={scale >= SCALE_MAX}
+        aria-label={t("app.fontScaleUp")}
+        onClick={() => setScale(scale + SCALE_STEP)}
+      >
+        <Plus aria-hidden="true" className="size-3.5" />
+      </Button>
+    </div>
   );
 }
 
@@ -145,7 +240,7 @@ export default function App() {
       <div className="flex min-h-dvh bg-background">
         {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r bg-sidebar p-3 md:flex">
-          <div className="mb-4 flex items-center justify-between gap-2 px-2 py-1.5">
+          <div className="mb-4 flex flex-col gap-2 px-2 py-1.5">
             <div className="flex items-center gap-2">
               <span className="inline-flex size-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
                 <Sparkles aria-hidden="true" className="size-4" />
@@ -157,7 +252,13 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <LanguageSwitcher />
+            <div className="flex flex-wrap items-center gap-1">
+              <LanguageSwitcher />
+              <ThemeSwitcher />
+              <div className="ml-auto">
+                <FontScaleControl />
+              </div>
+            </div>
           </div>
           <nav aria-label={t("app.navLabel")} className="flex flex-col gap-1">
             {NAV.map((item) => {
@@ -194,18 +295,19 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Mobile header */}
           <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur md:hidden">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex size-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
                 <Sparkles aria-hidden="true" className="size-4" />
               </span>
-              <div className="leading-tight">
+              <div className="min-w-0 leading-tight">
                 <div className="text-sm font-semibold">lilyco-ui</div>
-                <div className="font-mono text-[11px] text-muted-foreground">
+                <div className="truncate font-mono text-[11px] text-muted-foreground">
                   {config.provider} / {config.model}
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
+              <ThemeSwitcher />
               <LanguageSwitcher />
               <Tooltip>
                 <TooltipTrigger asChild>

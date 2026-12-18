@@ -33,6 +33,7 @@ export function Dashboard({ config, onNavigate }: DashboardProps) {
       <div className="relative overflow-hidden rounded-2xl border bg-[#141221] px-5 py-6 sm:px-7">
         <MoonlightBeams />
         <div className="relative z-10 flex flex-col gap-3">
+          <h1 className="text-base font-semibold text-white">{t("nav.dashboard")}</h1>
           <Badge variant="outline" className="w-fit border-white/20 bg-black/30 text-white/90">
             <Sparkles aria-hidden="true" className="size-3" />
             {t("db.badge", { ui: config.fork.ui_version, version: config.fork.version })}
@@ -126,7 +127,12 @@ export function Dashboard({ config, onNavigate }: DashboardProps) {
           <CardDescription>{t("db.startDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
-          <pre className="overflow-x-auto rounded-lg border bg-background/60 p-3 font-mono text-xs">
+          <pre
+            role="region"
+            tabIndex={0}
+            aria-label={t("db.cmdLabel")}
+            className="scroll-region overflow-x-auto rounded-lg border bg-background/60 p-3 font-mono text-xs"
+          >
             {`# TUI\nzerostack\n\n# One-shot prompt\nzerostack -p "explain this repository"\n\n# Print resolved config\nzerostack --print-config`}
           </pre>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

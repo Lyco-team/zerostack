@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ConfigView, ProviderView } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { ModelBrowser } from "@/components/model-browser";
 import { Button } from "@/components/ui/button";
@@ -176,7 +177,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold">{t("pv.title")}</h2>
+          <h1 className="text-xl font-semibold">{t("pv.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("pv.subtitle")}</p>
         </div>
         <Button onClick={() => setCustomOpen(true)} className="min-h-10">
@@ -188,16 +189,16 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
         {config.providers.map((p) => {
           const active = config.provider === p.name;
           return (
-            <Card key={p.name} className={active ? "border-primary/70" : undefined}>
+            <Card key={p.name} className={cn("min-w-0", active ? "border-primary/70" : undefined)}>
               <CardHeader>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {p.builtin ? (
                       <Cloud aria-hidden="true" className="size-4 text-muted-foreground" />
                     ) : (
                       <Server aria-hidden="true" className="size-4 text-muted-foreground" />
                     )}
-                    <CardTitle className="font-mono text-sm">{p.name}</CardTitle>
+                    <CardTitle className="min-w-0 break-all font-mono text-sm">{p.name}</CardTitle>
                     {active && <Badge variant="default">{t("pv.currentDefault")}</Badge>}
                   </div>
                   {p.builtin ? (
@@ -225,7 +226,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                <dl className="grid grid-cols-[84px_1fr] gap-x-2 gap-y-1 text-xs">
+                <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
                   {p.base_url && (
                     <>
                       <dt className="text-muted-foreground">{t("pv.baseUrl")}</dt>
@@ -235,7 +236,7 @@ export function ProvidersView({ config, onConfigChange }: ProvidersViewProps) {
                   {p.env_var && (
                     <>
                       <dt className="text-muted-foreground">{t("pv.envVar")}</dt>
-                      <dd className="font-mono">{p.env_var}</dd>
+                      <dd className="min-w-0 break-all font-mono">{p.env_var}</dd>
                     </>
                   )}
                   {p.default_model && (

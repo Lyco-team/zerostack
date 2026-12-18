@@ -10,12 +10,25 @@ import {
 
 export const LOCALES = [
   { code: "zh-CN", label: "简体中文", short: "中" },
-  { code: "en-US", label: "English", short: "EN" },
+  { code: "en", label: "English", short: "EN" },
 ] as const;
 
-export type Locale = (typeof LOCALES)[number]["code"];
+/** Language preference: "system" follows `navigator.languages` (lilyco convention). */
+export type LanguageMode = "system" | Locale;
+export type Locale = "zh-CN" | "en";
 
-const STORAGE_KEY = "lilyco-ui-locale";
+/** Persistent key shared with lilyco-gui/lilyco-ui apps (`lilyco-language`). */
+const STORAGE_KEY = "lilyco-language";
+
+/** Resolve the first supported locale from a language-tag list; fallback `en` (lilyco resolveLocale). */
+export function resolveLocale(languages: readonly string[]): Locale {
+  for (const tag of languages) {
+    const primary = tag.toLowerCase().split("-")[0];
+    if (primary === "zh") return "zh-CN";
+    if (primary === "en") return "en";
+  }
+  return "en";
+}
 
 const zh: Record<string, string> = {
   "app.loading": "正在加载配置…",
@@ -28,8 +41,28 @@ const zh: Record<string, string> = {
   "app.switchLang": "切换语言",
   "app.navLabel": "主导航",
   "app.languageLabel": "语言",
+  "app.langSystem": "跟随系统",
+  "app.theme": "主题",
+  "app.themeSystem": "跟随系统",
+  "app.themeDark": "深色",
+  "app.themeLight": "浅色",
+  "app.fontScale": "字号缩放",
+  "app.fontScaleDown": "减小字号",
+  "app.fontScaleUp": "增大字号",
+  "app.fontScaleReset": "重置字号为 100%",
+  "app.fontScaleResetShort": "重置",
+  "sv.a11yTitle": "显示与无障碍",
+  "sv.a11yDesc": "主题跟随系统或手动固定；字号整体缩放并持久化（75%–250%）。",
+  "sv.fontScale": "界面缩放",
+  "sv.fontScaleHint": "整体缩放 rem 基准字号，选择保存在本机。",
+  "sv.fieldRangeHint": "取值 {range}",
+  "sv.rangeGte": "≥ {min}",
+  "sv.rangeLte": "≤ {max}",
+  "sv.rangeBetween": "{min} – {max}",
+  "mb.listLabel": "模型列表（可滚动）",
+  "db.cmdLabel": "示例命令",
 
-  "nav.overview": "概览",
+  "nav.dashboard": "概览",
   "nav.providers": "供应商",
   "nav.models": "模型",
   "nav.settings": "设置",
@@ -327,8 +360,28 @@ const en: Record<string, string> = {
   "app.switchLang": "Switch language",
   "app.navLabel": "Main navigation",
   "app.languageLabel": "Language",
+  "app.langSystem": "System",
+  "app.theme": "Theme",
+  "app.themeSystem": "System",
+  "app.themeDark": "Dark",
+  "app.themeLight": "Light",
+  "app.fontScale": "Font scale",
+  "app.fontScaleDown": "Decrease font size",
+  "app.fontScaleUp": "Increase font size",
+  "app.fontScaleReset": "Reset font size to 100%",
+  "app.fontScaleResetShort": "Reset",
+  "sv.a11yTitle": "Display & accessibility",
+  "sv.a11yDesc": "Theme follows the system or is pinned; font size scales the whole UI and persists (75%–250%).",
+  "sv.fontScale": "UI scale",
+  "sv.fontScaleHint": "Scales the rem base font size; the choice is stored locally.",
+  "sv.fieldRangeHint": "Range {range}",
+  "sv.rangeGte": "≥ {min}",
+  "sv.rangeLte": "≤ {max}",
+  "sv.rangeBetween": "{min} – {max}",
+  "mb.listLabel": "Model list (scrollable)",
+  "db.cmdLabel": "Example commands",
 
-  "nav.overview": "Overview",
+  "nav.dashboard": "Overview",
   "nav.providers": "Providers",
   "nav.models": "Models",
   "nav.settings": "Settings",
@@ -617,55 +670,85 @@ const en: Record<string, string> = {
 
 const MESSAGES: Record<Locale, Record<string, string>> = {
   "zh-CN": zh,
-  "en-US": en,
+  en,
 };
 
-function detectLocale(): Locale {
+function storedLanguageMode(): LanguageMode {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === "zh-CN" || saved === "en" || saved === "system") return saved;
+  } catch {
+    // storage may be unavailable
+  }
+  // `?lang=` is honoured on first visit only (does not overwrite the saved preference).
   try {
     const q = new URLSearchParams(window.location.search).get("lang");
     if (q) {
       const lq = q.toLowerCase();
-      if (lq.startsWith("en")) return "en-US";
+      if (lq === "system") return "system";
+      if (lq.startsWith("en")) return "en";
       if (lq.startsWith("zh")) return "zh-CN";
     }
   } catch {
     // ignore
   }
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "zh-CN" || saved === "en-US") return saved;
-  } catch {
-    // storage may be unavailable
-  }
-  const nav = typeof navigator !== "undefined" ? navigator.language : "";
-  return nav && !nav.toLowerCase().startsWith("zh") ? "en-US" : "zh-CN";
+  return "system";
+}
+
+function browserLocale(): Locale {
+  const langs = typeof navigator !== "undefined" ? [...(navigator.languages ?? []), navigator.language] : [];
+  return resolveLocale(langs.filter(Boolean));
 }
 
 interface I18nValue {
   locale: Locale;
+  mode: LanguageMode;
+  setMode: (m: LanguageMode) => void;
   setLocale: (l: Locale) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nValue>({
   locale: "zh-CN",
+  mode: "system",
+  setMode: () => {},
   setLocale: () => {},
   t: (key) => key,
 });
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => detectLocale());
+  const [mode, setModeState] = useState<LanguageMode>(() => storedLanguageMode());
+  const [systemLocale, setSystemLocale] = useState<Locale>(() => browserLocale());
+
+  useEffect(() => {
+    const onLanguageChange = () => setSystemLocale(browserLocale());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) setModeState(storedLanguageMode());
+    };
+    window.addEventListener("languagechange", onLanguageChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("languagechange", onLanguageChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const locale: Locale = mode === "system" ? systemLocale : mode;
 
   useEffect(() => {
     document.documentElement.lang = locale;
+  }, [locale]);
+
+  const setMode = useCallback((m: LanguageMode) => {
+    setModeState(m);
     try {
-      window.localStorage.setItem(STORAGE_KEY, locale);
+      window.localStorage.setItem(STORAGE_KEY, m);
     } catch {
       // ignore
     }
-  }, [locale]);
+  }, []);
 
-  const setLocale = useCallback((l: Locale) => setLocaleState(l), []);
+  const setLocale = useCallback((l: Locale) => setMode(l), [setMode]);
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) => {
@@ -681,7 +764,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
+  const value = useMemo(
+    () => ({ locale, mode, setMode, setLocale, t }),
+    [locale, mode, setMode, setLocale, t],
+  );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

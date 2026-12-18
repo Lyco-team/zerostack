@@ -1,10 +1,21 @@
 import type { ConfigUpdate, ConfigView, ModelView, TestResult } from "./types";
 
+/** Error envelope per the lilyco/rapid HTTP convention: `{"code","message","field"}`. */
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  field?: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code: string;
+  field: string | null;
+  constructor(status: number, message: string, code = "unknown_error", field: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.field = field;
   }
 }
 
@@ -30,10 +41,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // non-JSON error body
   }
   if (!res.ok) {
+    const body = data as Partial<ApiErrorBody> | null;
     const msg =
-      (data as { error?: string } | null)?.error ??
+      (typeof body?.message === "string" && body.message) ||
+      (typeof (data as { error?: string } | null)?.error === "string"
+        ? (data as { error: string }).error
+        : "") ||
       (text ? text.slice(0, 200) : `HTTP ${res.status}`);
-    throw new ApiError(res.status, msg);
+    const code = typeof body?.code === "string" && body.code ? body.code : `http_${res.status}`;
+    const field = typeof body?.field === "string" ? body.field : null;
+    throw new ApiError(res.status, msg, code, field);
   }
   return data as T;
 }

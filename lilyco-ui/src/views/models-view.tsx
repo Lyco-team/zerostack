@@ -136,7 +136,7 @@ export function ModelsView({ config, onConfigChange }: ModelsViewProps) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="text-xl font-semibold">{t("mv.title")}</h2>
+        <h1 className="text-xl font-semibold">{t("mv.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("mv.subtitle")}</p>
       </div>
 

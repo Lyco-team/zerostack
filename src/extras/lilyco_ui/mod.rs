@@ -629,35 +629,83 @@ struct AppState {
     loopback: bool,
 }
 
+/// Error envelope following the Lilyco HTTP API convention
+/// (`docs/rapid/reference/api.md`): top-level `code` (stable machine code),
+/// `message` (English, human readable), `field` (`null` for non-field errors).
 struct ApiError {
     status: StatusCode,
+    code: &'static str,
     message: String,
+    field: Option<String>,
 }
 
 impl ApiError {
-    fn bad_request(msg: impl Into<String>) -> Self {
+    fn new(status: StatusCode, code: &'static str, msg: impl Into<String>) -> Self {
         Self {
-            status: StatusCode::BAD_REQUEST,
+            status,
+            code,
             message: msg.into(),
+            field: None,
         }
     }
+    fn with_field(mut self, field: impl Into<String>) -> Self {
+        self.field = Some(field.into());
+        self
+    }
+    /// 422 `invalid_field`: business validation failure; `field` identifies the
+    /// offending config key when it can be derived from the validation message.
+    fn invalid_field(msg: impl Into<String>) -> Self {
+        let msg = msg.into();
+        let field = if msg.starts_with("quick model name") {
+            Some("quick_models.name")
+        } else if msg.starts_with("custom provider name") {
+            Some("providers.name")
+        } else if msg.starts_with("model must") {
+            Some("model")
+        } else if msg.starts_with("max_tokens") {
+            Some("max_tokens")
+        } else if msg.starts_with("temperature") {
+            Some("temperature")
+        } else if msg.starts_with("context_window") {
+            Some("context_window")
+        } else if msg.starts_with("default_prompt") {
+            Some("default_prompt")
+        } else if msg.starts_with("default_permission_mode") {
+            Some("default_permission_mode")
+        } else {
+            None
+        };
+        let err = Self::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_field", msg);
+        match field {
+            Some(f) => err.with_field(f),
+            None => err,
+        }
+    }
+    /// 404 `not_found`.
+    fn not_found(msg: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, "not_found", msg)
+    }
+    /// 500 `storage_failure`: reading/writing config or UI state failed.
     fn internal(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            message: msg.into(),
-        }
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "storage_failure", msg)
     }
+    /// 502 `upstream_error`: the model provider rejected or failed the request.
     fn upstream(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::BAD_GATEWAY,
-            message: msg.into(),
-        }
+        Self::new(StatusCode::BAD_GATEWAY, "upstream_error", msg)
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(json!({ "error": self.message }))).into_response()
+        (
+            self.status,
+            Json(json!({
+                "code": self.code,
+                "message": self.message,
+                "field": self.field,
+            })),
+        )
+            .into_response()
     }
 }
 
@@ -690,10 +738,7 @@ async fn guard(State(state): State<Arc<AppState>>, req: Request, next: Next) -> 
             .unwrap_or("")
             .trim_matches(|c| c == '[' || c == ']');
         if !matches!(hostname, "localhost" | "127.0.0.1" | "::1") {
-            return (
-                StatusCode::FORBIDDEN,
-                Json(json!({ "error": "Host not allowed" })),
-            )
+            return ApiError::new(StatusCode::FORBIDDEN, "forbidden_host", "Host not allowed")
                 .into_response();
         }
     }
@@ -714,11 +759,12 @@ async fn guard(State(state): State<Arc<AppState>>, req: Request, next: Next) -> 
         });
         let provided = header_token.or(query_token);
         if provided.as_deref() != Some(expected.as_str()) {
-            return (
+            return ApiError::new(
                 StatusCode::UNAUTHORIZED,
-                Json(json!({ "error": "Invalid or missing token" })),
+                "unauthorized",
+                "Invalid or missing token",
             )
-                .into_response();
+            .into_response();
         }
     }
     next.run(req).await
@@ -769,7 +815,7 @@ fn serve_file(name: &str) -> Response {
             .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
             .body(Body::from(file.contents().to_vec()))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
-        None => StatusCode::NOT_FOUND.into_response(),
+        None => ApiError::not_found("asset not found").into_response(),
     }
 }
 
@@ -781,11 +827,176 @@ async fn static_asset(Path(path): Path<String>) -> Response {
     serve_file(&format!("assets/{path}"))
 }
 
-async fn fallback(req: Request) -> Response {
-    if req.uri().path().starts_with("/api/") {
-        return (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" }))).into_response();
+async fn fallback(_req: Request) -> Response {
+    ApiError::not_found("not found").into_response()
+}
+
+async fn method_not_allowed() -> ApiError {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "method_not_allowed",
+        "method not allowed for this path",
+    )
+}
+
+/// `GET /healthz` — liveness probe (no config access).
+async fn healthz() -> Json<serde_json::Value> {
+    Json(json!({ "status": "ok" }))
+}
+
+/// `GET /readyz` — readiness probe: config file must be readable.
+async fn readyz() -> ApiResult<Json<serde_json::Value>> {
+    load_global()?;
+    Ok(Json(json!({ "status": "ready" })))
+}
+
+/// `GET /themes` — themes advertised by the UI and the zerostack TUI theme dir.
+async fn themes() -> ApiResult<Json<serde_json::Value>> {
+    let mut list = vec![
+        json!({ "id": "system", "name": "Follow system", "source": "lilyco-ui" }),
+        json!({ "id": "dark", "name": "Dark", "source": "lilyco-ui" }),
+        json!({ "id": "light", "name": "Light", "source": "lilyco-ui" }),
+    ];
+    let dir = storage::data_dir().join("themes");
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut names: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let path = e.path();
+                (path.extension().and_then(|x| x.to_str()) == Some("json")).then(|| {
+                    path.file_stem()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_string())
+                })?
+            })
+            .collect();
+        names.sort();
+        for name in names {
+            list.push(json!({ "id": name, "name": name, "source": "zerostack" }));
+        }
     }
-    index_response()
+    Ok(Json(json!({ "themes": list })))
+}
+
+/// `GET /openapi.json` — OpenAPI 3.1 contract for the lilyco-ui API.
+async fn openapi_json() -> Json<serde_json::Value> {
+    Json(openapi_doc())
+}
+
+/// `GET /llms.txt` — plain-text operation map for agents.
+async fn llms_txt() -> Response {
+    const BODY: &str = "Lilyco UI API (zerostack lilyco fork, lilyco-ui @VER@)\n\nOperations:\n- GET /healthz — liveness probe\n- GET /readyz — readiness probe\n- GET /api/health — version, config path, current provider/model, onboarding flag\n- GET /api/config — configuration view (API keys masked)\n- PUT /api/config — update configuration (JSON body, validated, atomic write)\n- POST /api/providers/models — {\"provider\":\"...\",\"api_key\":\"...?\"} fetch live model list\n- POST /api/providers/test — {\"provider\":\"...\",\"model\":\"...?\",\"api_key\":\"...?\"} test key/connectivity\n- POST /api/switch-model — {\"provider\":\"...\",\"model\":\"...\",\"quick_model\":\"...?\"} switch default model\n- POST /api/quick-models — upsert a quick model\n- DELETE /api/quick-models/{name} — delete a quick model\n- GET /api/onboarding — onboarding state\n- POST /api/onboarding/complete — mark onboarding complete\n- POST /api/onboarding/reset — reset onboarding\n- GET /themes — themes\n- GET /openapi.json — OpenAPI 3.1 contract\n- GET /.well-known/agent.json — agent card\n\nErrors are JSON: {\"code\":\"...\",\"message\":\"...\",\"field\":null|\"name\"}.\n";
+    let body = BODY.replace("@VER@", LILYCO_UI_VERSION);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Body::from(body))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// `GET /.well-known/agent.json` — Lilyco agent card describing this Web app.
+async fn agent_card() -> Json<serde_json::Value> {
+    Json(json!({
+        "name": "lilyco-ui",
+        "description": "Web configuration, onboarding, model discovery and switching front-end for the Lilyco fork of zerostack",
+        "version": LILYCO_UI_VERSION,
+        "protocol": "lilyco-web/1",
+        "endpoints": {
+            "openapi": "/openapi.json",
+            "llms": "/llms.txt",
+            "themes": "/themes",
+            "health": "/healthz",
+            "ready": "/readyz"
+        },
+        "capabilities": [
+            "config.read", "config.write", "providers.list", "providers.models",
+            "providers.test", "model.switch", "quick_models.write", "onboarding"
+        ]
+    }))
+}
+
+/// OpenAPI 3.1 document (contract for the `/api/*` surface).
+pub fn openapi_doc() -> serde_json::Value {
+    let error_resp = |desc: &str| {
+        json!({
+            "description": desc,
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        })
+    };
+    json!({
+        "openapi": "3.1.0",
+        "info": {
+            "title": "lilyco-ui API",
+            "version": LILYCO_UI_VERSION,
+            "description": "lilyco-ui: configuration, onboarding, model discovery and switching for the Lilyco fork of zerostack. All errors use {code, message, field}. API keys are never returned in clear."
+        },
+        "paths": {
+            "/healthz": { "get": { "operationId": "healthz", "summary": "Liveness probe", "responses": { "200": { "description": "ok" } } } },
+            "/readyz": { "get": { "operationId": "readyz", "summary": "Readiness probe", "responses": { "200": { "description": "ready" }, "500": error_resp("Config unreadable") } } },
+            "/api/health": { "get": { "operationId": "getHealth", "summary": "Version, config path, current provider/model, onboarding", "responses": { "200": { "description": "Health", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } } } } },
+            "/api/config": {
+                "get": { "operationId": "getConfig", "summary": "Configuration view (keys masked)", "responses": { "200": { "description": "Config view", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigView" } } } } } },
+                "put": { "operationId": "updateConfig", "summary": "Update configuration", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigUpdate" } } } }, "responses": { "200": { "description": "Updated config view", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigView" } } } }, "422": error_resp("Validation failed") } }
+            },
+            "/api/providers/models": { "post": { "operationId": "fetchProviderModels", "summary": "Fetch live model list from a provider", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsRequest" } } } }, "responses": { "200": { "description": "Model list", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelsResponse" } } } }, "502": error_resp("Upstream provider error") } } },
+            "/api/providers/test": { "post": { "operationId": "testProvider", "summary": "Test provider key and connectivity", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestRequest" } } } }, "responses": { "200": { "description": "Test result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestResult" } } } }, "502": error_resp("Upstream provider error") } } },
+            "/api/switch-model": { "post": { "operationId": "switchModel", "summary": "Switch the default provider/model", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SwitchModelRequest" } } } }, "responses": { "200": { "description": "Updated config view", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigView" } } } }, "422": error_resp("Validation failed") } } },
+            "/api/quick-models": { "post": { "operationId": "upsertQuickModel", "summary": "Upsert a quick model", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuickModelRequest" } } } }, "responses": { "200": { "description": "Updated config view", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigView" } } } }, "422": error_resp("Validation failed") } } },
+            "/api/quick-models/{name}": { "delete": { "operationId": "deleteQuickModel", "summary": "Delete a quick model", "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Updated config view", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigView" } } } } } } },
+            "/api/onboarding": { "get": { "operationId": "getOnboarding", "summary": "Onboarding state", "responses": { "200": { "description": "State", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UiState" } } } } } } },
+            "/api/onboarding/complete": { "post": { "operationId": "completeOnboarding", "summary": "Mark onboarding complete", "responses": { "200": { "description": "State", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UiState" } } } } } } },
+            "/api/onboarding/reset": { "post": { "operationId": "resetOnboarding", "summary": "Reset onboarding", "responses": { "200": { "description": "State", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UiState" } } } } } } },
+            "/themes": { "get": { "operationId": "listThemes", "summary": "Available themes", "responses": { "200": { "description": "Themes", "content": { "application/json": { "schema": { "type": "object" } } } } } } },
+            "/openapi.json": { "get": { "operationId": "openapiDocument", "summary": "OpenAPI 3.1 contract (this document)", "responses": { "200": { "description": "OpenAPI document", "content": { "application/json": { "schema": { "type": "object" } } } } } } },
+            "/llms.txt": { "get": { "operationId": "llmsTxt", "summary": "Plain-text operation guide for LLM/agent clients", "responses": { "200": { "description": "Text", "content": { "text/plain": { "schema": { "type": "string" } } } } } } },
+            "/.well-known/agent.json": { "get": { "operationId": "agentCard", "summary": "Agent card describing capabilities and entry points", "responses": { "200": { "description": "Agent card", "content": { "application/json": { "schema": { "type": "object" } } } } } } }
+        },
+        "components": {
+            "schemas": {
+                "Error": {
+                    "type": "object",
+                    "required": ["code", "message", "field"],
+                    "properties": {
+                        "code": { "type": "string", "description": "Stable machine code (e.g. invalid_field, not_found, storage_failure, upstream_error)" },
+                        "message": { "type": "string" },
+                        "field": { "type": ["string", "null"] }
+                    }
+                },
+                "Health": {
+                    "type": "object",
+                    "properties": {
+                        "ok": { "type": "boolean" }, "fork": { "type": "string" },
+                        "ui_version": { "type": "string" }, "version": { "type": "string" },
+                        "config_path": { "type": "string" }, "provider": { "type": ["string", "null"] },
+                        "model": { "type": ["string", "null"] }, "onboarded": { "type": "boolean" }
+                    }
+                },
+                "UiState": { "type": "object", "properties": { "onboarded": { "type": "boolean" } } },
+                "ConfigView": { "type": "object", "description": "Masked configuration view; API keys are only exposed as key_set/key_masked." },
+                "ConfigUpdate": {
+                    "type": "object",
+                    "properties": {
+                        "provider": { "type": "string" }, "model": { "type": "string" },
+                        "max_tokens": { "type": "integer", "minimum": 1 },
+                        "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+                        "context_window": { "type": "integer", "minimum": 1 },
+                        "default_prompt": { "type": "string" }, "default_permission_mode": { "type": "string" },
+                        "api_keys": { "type": "object", "additionalProperties": { "type": "string" } },
+                        "remove_api_keys": { "type": "array", "items": { "type": "string" } },
+                        "quick_models": { "type": "object" }, "remove_quick_models": { "type": "array", "items": { "type": "string" } },
+                        "custom_providers": { "type": "object" }, "remove_custom_providers": { "type": "array", "items": { "type": "string" } }
+                    }
+                },
+                "ModelsRequest": { "type": "object", "required": ["provider"], "properties": { "provider": { "type": "string" }, "api_key": { "type": ["string", "null"] } } },
+                "ModelsResponse": { "type": "object", "properties": { "provider": { "type": "string" }, "models": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "display": { "type": "string" }, "context_length": { "type": ["integer", "null"] }, "input_price": { "type": ["number", "null"] }, "output_price": { "type": ["number", "null"] } } } } } },
+                "TestRequest": { "type": "object", "required": ["provider"], "properties": { "provider": { "type": "string" }, "model": { "type": ["string", "null"] }, "api_key": { "type": ["string", "null"] } } },
+                "TestResult": { "type": "object", "properties": { "ok": { "type": "boolean" }, "provider": { "type": "string" }, "model": { "type": ["string", "null"] }, "model_found": { "type": ["boolean", "null"] }, "models_count": { "type": "integer" }, "latency_ms": { "type": "integer" } } },
+                "SwitchModelRequest": { "type": "object", "required": ["provider", "model"], "properties": { "provider": { "type": "string" }, "model": { "type": "string" }, "quick_model": { "type": ["string", "null"] } } },
+                "QuickModelRequest": { "type": "object", "required": ["name", "provider", "model"], "properties": { "name": { "type": "string" }, "provider": { "type": "string" }, "model": { "type": "string" }, "input_token_cost": { "type": "number" }, "output_token_cost": { "type": "number" }, "context_window": { "type": "integer" }, "temperature": { "type": "number" } } }
+            }
+        }
+    })
 }
 
 async fn health() -> ApiResult<Json<serde_json::Value>> {
@@ -808,7 +1019,7 @@ async fn get_config() -> ApiResult<Json<ConfigView>> {
 
 async fn put_config(Json(upd): Json<ConfigUpdate>) -> ApiResult<Json<ConfigView>> {
     let mut cfg = load_global()?;
-    apply_config_update(&mut cfg, &upd).map_err(ApiError::bad_request)?;
+    apply_config_update(&mut cfg, &upd).map_err(ApiError::invalid_field)?;
     save_global(&cfg)?;
     Ok(Json(config_view(&cfg, load_state().onboarded)))
 }
@@ -871,7 +1082,7 @@ async fn switch_model(Json(req): Json<SwitchModelRequest>) -> ApiResult<Json<Con
     let provider = req.provider.trim().to_string();
     let model = req.model.trim().to_string();
     if provider.is_empty() || model.is_empty() {
-        return Err(ApiError::bad_request("provider and model are required"));
+        return Err(ApiError::invalid_field("provider and model are required"));
     }
     let mut upd = ConfigUpdate {
         provider: Some(provider.clone()),
@@ -893,7 +1104,7 @@ async fn switch_model(Json(req): Json<SwitchModelRequest>) -> ApiResult<Json<Con
         );
     }
     let mut cfg = load_global()?;
-    apply_config_update(&mut cfg, &upd).map_err(ApiError::bad_request)?;
+    apply_config_update(&mut cfg, &upd).map_err(ApiError::invalid_field)?;
     save_global(&cfg)?;
     Ok(Json(config_view(&cfg, load_state().onboarded)))
 }
@@ -910,7 +1121,7 @@ async fn upsert_quick_model(Json(req): Json<QuickModelRequest>) -> ApiResult<Jso
     let mut upd = ConfigUpdate::default();
     upd.quick_models.insert(req.name, req.model);
     let mut cfg = load_global()?;
-    apply_config_update(&mut cfg, &upd).map_err(ApiError::bad_request)?;
+    apply_config_update(&mut cfg, &upd).map_err(ApiError::invalid_field)?;
     save_global(&cfg)?;
     Ok(Json(config_view(&cfg, load_state().onboarded)))
 }
@@ -919,7 +1130,7 @@ async fn delete_quick_model(Path(name): Path<String>) -> ApiResult<Json<ConfigVi
     let mut upd = ConfigUpdate::default();
     upd.remove_quick_models.push(name);
     let mut cfg = load_global()?;
-    apply_config_update(&mut cfg, &upd).map_err(ApiError::bad_request)?;
+    apply_config_update(&mut cfg, &upd).map_err(ApiError::invalid_field)?;
     save_global(&cfg)?;
     Ok(Json(config_view(&cfg, load_state().onboarded)))
 }
@@ -952,9 +1163,16 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/onboarding", get(get_onboarding))
         .route("/api/onboarding/complete", post(complete_onboarding))
         .route("/api/onboarding/reset", post(reset_onboarding))
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .route("/themes", get(themes))
+        .route("/openapi.json", get(openapi_json))
+        .route("/llms.txt", get(llms_txt))
+        .route("/.well-known/agent.json", get(agent_card))
         .route("/assets/{*path}", get(static_asset))
         .route("/", get(index))
         .fallback(fallback)
+        .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
@@ -1138,5 +1356,72 @@ mod tests {
         assert!(!lb);
         assert_eq!(ip.to_string(), "0.0.0.0");
         assert!(resolve_host("not-a-host").is_err());
+    }
+
+    async fn body_json(resp: Response) -> serde_json::Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn api_error_envelope_matches_convention() {
+        let err = ApiError::invalid_field("temperature must be between 0 and 2");
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.code, "invalid_field");
+        assert_eq!(err.field.as_deref(), Some("temperature"));
+        let body = body_json(err.into_response()).await;
+        assert_eq!(body["code"], "invalid_field");
+        assert_eq!(body["message"], "temperature must be between 0 and 2");
+        assert_eq!(body["field"], "temperature");
+
+        let plain = body_json(ApiError::not_found("not found").into_response()).await;
+        assert_eq!(plain["code"], "not_found");
+        assert!(plain["field"].is_null());
+
+        let storage = body_json(ApiError::internal("disk full").into_response()).await;
+        assert_eq!(storage["code"], "storage_failure");
+    }
+
+    #[test]
+    fn openapi_doc_describes_contract_and_self_description() {
+        let doc = openapi_doc();
+        assert_eq!(doc["openapi"], "3.1.0");
+        let paths = doc["paths"].as_object().unwrap();
+        for p in [
+            "/healthz",
+            "/readyz",
+            "/openapi.json",
+            "/themes",
+            "/llms.txt",
+            "/.well-known/agent.json",
+            "/api/config",
+            "/api/providers/models",
+            "/api/switch-model",
+        ] {
+            assert!(paths.contains_key(p), "openapi missing path {p}");
+        }
+        let schema = &doc["components"]["schemas"]["Error"];
+        for field in ["code", "message", "field"] {
+            assert!(
+                schema["properties"].get(field).is_some(),
+                "Error missing {field}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn self_description_texts_mention_core_endpoints() {
+        let bytes = axum::body::to_bytes(llms_txt().await.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(text.contains("/api/config"));
+        assert!(text.contains("/openapi.json"));
+        assert!(text.contains(LILYCO_UI_VERSION));
+        let card = agent_card().await.0;
+        assert_eq!(card["name"], "lilyco-ui");
+        assert!(card["capabilities"].is_array());
     }
 }

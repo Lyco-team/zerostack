@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "build": "node scripts/check-i18n.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check-i18n": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
     "@lyco-team/lilyco-ui": "^0.5.0",
