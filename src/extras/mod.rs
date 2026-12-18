@@ -29,6 +29,7 @@ pub mod advisor;
 pub mod hooks;
 
 pub mod chain;
+pub mod lilyco_ui;
 #[cfg(feature = "multimodal")]
 pub mod multimodal;
 

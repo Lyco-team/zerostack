@@ -31,3 +31,6 @@ target
 model-prompts/
 
 PLAN*.md
+
+# lilyco-ui front-end
+lilyco-ui/node_modules

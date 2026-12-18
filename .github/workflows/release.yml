@@ -87,14 +87,16 @@ jobs:
 
       - name: Package binary
         run: |
-          tar czf zerostack-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release zerostack
+          tar czf lzerostack-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release zerostack
+          sha256sum lzerostack-${{ matrix.target }}.tar.gz > lzerostack-${{ matrix.target }}.tar.gz.sha256
 
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
-            "zerostack-${{ matrix.target }}.tar.gz" \
+            "lzerostack-${{ matrix.target }}.tar.gz" \
+            "lzerostack-${{ matrix.target }}.tar.gz.sha256" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Build lite
@@ -105,14 +107,14 @@ jobs:
       - name: Package lite binary
         run: |
           cp target/${{ matrix.target }}/release/zerostack zerostack-lite
-          tar czf zerostack-lite-${{ matrix.target }}.tar.gz zerostack-lite
+          tar czf lzerostack-lite-${{ matrix.target }}.tar.gz zerostack-lite
 
       - name: Upload lite release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
-            "zerostack-lite-${{ matrix.target }}.tar.gz" \
+            "lzerostack-lite-${{ matrix.target }}.tar.gz" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
   build-static:
@@ -144,15 +146,16 @@ jobs:
 
       - name: Rename and package
         run: |
-          cp target/${{ matrix.target }}/release/zerostack zerostack-${{ matrix.target }}
-          tar czf zerostack-${{ matrix.target }}.tar.gz zerostack-${{ matrix.target }}
+          tar czf lzerostack-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release zerostack
+          sha256sum lzerostack-${{ matrix.target }}.tar.gz > lzerostack-${{ matrix.target }}.tar.gz.sha256
 
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
-            "zerostack-${{ matrix.target }}.tar.gz" \
+            "lzerostack-${{ matrix.target }}.tar.gz" \
+            "lzerostack-${{ matrix.target }}.tar.gz.sha256" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Build static lite binary (${{ matrix.target }})
@@ -160,15 +163,15 @@ jobs:
 
       - name: Rename and package lite
         run: |
-          cp target/${{ matrix.target }}/release/zerostack zerostack-lite-${{ matrix.target }}
-          tar czf zerostack-lite-${{ matrix.target }}.tar.gz zerostack-lite-${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/zerostack zerostack-lite
+          tar czf lzerostack-lite-${{ matrix.target }}.tar.gz zerostack-lite
 
       - name: Upload lite release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
-            "zerostack-lite-${{ matrix.target }}.tar.gz" \
+            "lzerostack-lite-${{ matrix.target }}.tar.gz" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
   checksums:

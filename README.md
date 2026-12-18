@@ -2,6 +2,20 @@
 
 ---
 
+# zerostack — Lilyco fork
+
+> 本仓库是 [gi-dellav/zerostack](https://github.com/gi-dellav/zerostack) 的 **Lilyco 框架 fork**（`Lyco-team/zerostack`）。
+> 在上游基础上增加了内嵌的 **lilyco-ui** Web 前端：图形化配置填写、首次引导向导、实时获取供应商模型列表与默认模型切换。
+>
+> ```bash
+> cargo binstall lzerostack  # 或 cargo install lzerostack --locked；安装后命令仍为 zerostack
+> zerostack --lilyco-ui      # 打开 http://127.0.0.1:38765/ 配置与引导界面
+> ```
+>
+> 详见 [docs/LILYCO_UI.md](docs/LILYCO_UI.md) 与 [lilyco-ui/README.md](lilyco-ui/README.md)。
+
+---
+
 # zerostack
 Minimal coding agent written in Rust, inspired by [pi](https://pi.dev/docs/latest/usage) and [opencode](https://opencode.ai/).
 
